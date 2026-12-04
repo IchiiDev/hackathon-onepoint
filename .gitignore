@@ -15,4 +15,5 @@ package*
 !.env.example
 settings/*.local.yaml
 runs/
+bench_results/
 target_repo/
