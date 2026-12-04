@@ -1,0 +1,35 @@
+# Python 3.11 or newer.   pip install -r requirements.txt
+# Versions are intentionally not pinned yet. Once everything works on both laptops, freeze them:
+#   pip freeze > requirements.lock
+
+# core
+litellm
+pydantic>=2
+pyyaml
+jinja2
+python-dotenv
+psutil
+
+# parsing and measuring
+beautifulsoup4
+lxml
+tinycss2
+pillow
+pygount
+
+# security and Green IT scanners that ship as Python packages
+semgrep
+bandit
+pip-audit
+deptry
+vulture
+
+# tests
+pytest
+
+# --- optional, install separately ---
+# Specialist classifier (heavy: pulls PyTorch). Use the CPU build of torch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install setfit sentence-transformers
+# Rendered accessibility audit (stretch):
+#   pip install playwright && playwright install chromium

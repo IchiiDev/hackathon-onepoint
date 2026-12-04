@@ -1,0 +1,134 @@
+# settings/models.yaml - which models exist, where they run, and which one to use when.
+#
+# Skills never name a model. A skill asks for a TIER (model: {tier: small-fast}) or PINS aliases from the
+# registry below (model: {pin: [code-risk-classifier], fallback_tier: small-fast}).
+#
+# Per-machine differences (second laptop, a LAN inference server, a model that does not fit in RAM)
+# go in settings/models.local.yaml, which is gitignored and merged over this file. See models.local.example.yaml.
+# Values may use ${NAME} or ${NAME:-default}. API keys are read from the environment (.env), never stored here.
+
+version: 1
+
+# ----------------------------------------------------------------------------- endpoints (local inference)
+endpoints:
+  ollama_local:
+    type: ollama
+    url: "${OLLAMA_HOST:-http://localhost:11434}"
+
+# ----------------------------------------------------------------------------- cloud providers
+providers:
+  anthropic:
+    api_key_env: ANTHROPIC_API_KEY
+    enabled: true
+  xai:
+    api_key_env: XAI_API_KEY
+    enabled: true
+  # A consumer subscription is not API access. These providers need API keys with credits or billing.
+
+# ----------------------------------------------------------------------------- model registry
+# backend: ollama   -> served by an Ollama endpoint, called through LiteLLM
+# backend: cloud    -> called through LiteLLM with the provider's API key
+# backend: setfit   -> small classifier loaded in-process (not a chat model)
+# min_ram_gb / approx_gb are used by scripts/pull_models.py to choose what to download on each laptop.
+# params are passed to the backend by core/llm.py (temperature, num_ctx, think, max_tokens, ...).
+models:
+  local-small:
+    backend: ollama
+    endpoint: ollama_local
+    id: "qwen3:4b"
+    min_ram_gb: 8
+    approx_gb: 2.5
+    params: {temperature: 0.6, num_ctx: 4096, think: false}   # Qwen3 repeats itself at low temperature
+
+  local-mid-8b:
+    backend: ollama
+    endpoint: ollama_local
+    id: "qwen3:8b"
+    min_ram_gb: 12
+    approx_gb: 5.2
+    params: {temperature: 0.6, num_ctx: 4096, think: false}
+
+  local-mid-oss:
+    backend: ollama
+    endpoint: ollama_local
+    id: "gpt-oss:20b"             # mixture of experts, about 3.6B active parameters; needs the 24 GB laptop
+    min_ram_gb: 20
+    approx_gb: 13.5
+    params: {temperature: 0.6, num_ctx: 4096, think: low}
+
+  cloud-sonnet:
+    backend: cloud
+    provider: anthropic
+    id: "claude-sonnet-5-5"
+    params: {temperature: 0.2, max_tokens: 2000}
+
+  cloud-haiku:
+    backend: cloud
+    provider: anthropic
+    id: "claude-haiku-5-5"
+    params: {temperature: 0.2, max_tokens: 1500}
+
+  cloud-opus:
+    backend: cloud
+    provider: anthropic
+    id: "claude-opus-5-5"
+    enabled: false                # expensive: turn on deliberately
+    params: {temperature: 0.2, max_tokens: 2000}
+
+  cloud-grok:
+    backend: cloud
+    provider: xai
+    id: "grok-4.5"
+    params: {temperature: 0.2, max_tokens: 2000}
+
+  # Specialist classifier (not an LLM). Experimental: its accuracy is self-reported by the author and its
+  # training data includes WebGoat and DVWA, so judge it on OTHER repos. Max sequence length is 256 tokens.
+  # Input is the raw snippet. Output is one of the labels below, mapped to a triage verdict.
+  code-risk-classifier:
+    backend: setfit
+    id: "Sumeetgpt/code-risk-classifier"
+    min_ram_gb: 4
+    approx_gb: 0.1
+    input: raw_snippet
+    max_input_tokens: 256
+    label_to_verdict:
+      REAL_SECRET: confirmed
+      VULNERABLE_LOGIC: confirmed
+      TEST_MOCK: dismissed
+      SAFE_CODE: dismissed
+
+# ----------------------------------------------------------------------------- tiers
+# prefer   : tried first. With spread: true, calls rotate across the prefer list to spread quota between providers.
+# fallback : tried in order when everything in prefer is unavailable or exhausted.
+# run.mode in pipeline.yaml filters these lists: local_only drops cloud entries, cloud_only drops local ones.
+# Disabled, unavailable (model not pulled, no API key) and cooling-down entries are skipped automatically.
+tiers:
+  small-fast:                      # triage, severity, anything that returns small JSON
+    prefer: [local-small]
+    fallback: [cloud-haiku]
+
+  mid-local:                       # heavier local reasoning, mainly the offline fallback
+    prefer: [local-mid-oss, local-mid-8b]
+    fallback: [local-small]
+
+  strong-reasoning:                # discovery, fix, final report writing, escalations
+    prefer: [cloud-sonnet, cloud-grok]
+    spread: true
+    fallback: [local-mid-oss, local-mid-8b, local-small]
+
+# ----------------------------------------------------------------------------- failover
+failover:
+  startup_checks: true             # ping endpoints and list installed models before the run starts
+  retries: 2                       # per candidate, before moving to the next one
+  backoff_s: 2
+  timeout_s: {local: 600, cloud: 120}
+  fallback_on:                     # conditions that move the call to the next candidate
+    - rate_limit
+    - quota_exhausted
+    - auth_error
+    - timeout
+    - server_error
+    - model_unavailable
+    - invalid_output               # unparseable or schema-violating reply after the retries
+  provider_cooldown_s: 900         # after quota_exhausted or rate_limit, stop calling that provider for a while
+  on_all_failed: skip              # skip | fail. skip records the item as skipped in the manifest.

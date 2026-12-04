@@ -1,7 +1,18 @@
 opencode.json
 .*
+
+# python / node
+__pycache__/
+venv/
+node_modules/
+.pytest_cache/
 *.py[cod]
 node_modules
 package*
 
+
 !.gitkeep
+!.env.example
+settings/*.local.yaml
+runs/
+target_repo/

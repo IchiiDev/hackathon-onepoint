@@ -1,0 +1,160 @@
+# settings/pipeline.yaml - what runs, where, and how strict.
+#
+# Precedence, later wins:
+#   skill.yaml defaults  <  this file  <  settings/pipeline.local.yaml (per machine, gitignored)  <  CLI --set key=value
+# Dicts are merged key by key; lists are replaced as a whole.
+# Any value may use environment variables: ${NAME} or ${NAME:-default}.
+# Change this file between runs freely. A run snapshots it into runs/<run_id>/manifest.json.
+
+# ----------------------------------------------------------------------------- target
+target:
+  path: ./target_repo          # local clone of the repository to audit. Treated as READ-ONLY.
+  # url: https://github.com/ORG/REPO.git   # if set and `path` does not exist, the runner clones it
+  ref: null                    # branch, tag or commit; null = whatever is checked out
+
+# ----------------------------------------------------------------------------- run
+run:
+  # hybrid     : follow the tier lists in models.yaml (local and cloud)
+  # local_only : drop every cloud entry from every tier. Use when online tokens run out.
+  # cloud_only : drop every local entry from every tier.
+  mode: hybrid
+  run_id: null                 # null = new timestamped run. Set an existing id to resume it.
+  resume: true                 # skip skills already marked ok in the manifest of that run
+  rerun: []                    # skill names to redo even if done (e.g. after switching mode to local_only)
+  runs_dir: runs               # work directory (gitignored): artifacts, manifest, llm_log.jsonl
+  results_dir: results         # committed output: the report and findings.json
+  max_parallel_skills: 3       # independent skills running at once; lower it on weak laptops
+
+# ----------------------------------------------------------------------------- axes
+# Order = priority. It breaks ties when several skills are ready to run; `requires` decides the real order.
+# Disabling an axis disables all of its skills.
+axes:
+  security:          {enabled: true}
+  green_it:          {enabled: true}
+  accessibility:     {enabled: true}
+  general_practices: {enabled: true}
+
+# ----------------------------------------------------------------------------- scanning limits
+scan:
+  # Path patterns skipped by CONTENT scanners (reading lines of code).
+  # Inventory skills (asset_weight_scan, repo_bloat_scan) ignore this on purpose,
+  # because a committed node_modules/ or dist/ is itself a Green IT finding.
+  content_exclude:
+    - "**/.git/**"
+    - "**/node_modules/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/vendor/**"
+    - "**/__pycache__/**"
+    - "**/*.min.js"
+    - "**/*.map"
+  max_file_bytes: 1000000      # larger files are not read line by line (they can still be flagged by size)
+  include_git_history: true    # secrets_scan also searches past commits
+  follow_symlinks: false
+
+# ----------------------------------------------------------------------------- concurrency
+concurrency:
+  local_llm: 1                 # simultaneous calls PER local endpoint. CPU-only laptops: 1, maybe 2.
+  cloud_llm: 4                 # simultaneous calls PER cloud provider
+
+# ----------------------------------------------------------------------------- privacy
+privacy:
+  # Redaction keeps the SHAPE of a secret (type prefix, length, character classes) so a model can still
+  # judge "real or placeholder?" without ever seeing the value.
+  redact_secrets_before_cloud: true
+  max_context_lines_to_cloud: 40
+  send_full_files_to_cloud: false
+
+# ----------------------------------------------------------------------------- report
+report:
+  formats: [markdown, json]    # json = findings.json next to the report
+  language: en                 # en | fr  (not decided yet)
+  title: "Repository audit report"
+  min_severity: minor          # critical | major | minor. "minor" keeps everything.
+  include_statuses: [confirmed, candidate]   # candidate = reported by a scanner, not reviewed by triage
+  mark_unverified: true        # tag candidate findings as "unverified" in the report
+  dismissed_appendix: false    # true: appendix of findings triage dismissed. false: they stay in the trace only.
+  group_by: axis
+  sort_by: [severity, confidence]
+  show_confidence: true
+  show_model_attribution: true # which model produced each verdict; makes a degraded local run visible
+  show_skipped_skills: true    # coverage section: which skills ran, were skipped, or failed, and why
+
+# ----------------------------------------------------------------------------- trace
+trace:
+  llm_log: true                # runs/<id>/llm_log.jsonl: every model call, fallback taken, tokens
+  store_prompts: true          # keep prompts and replies in the log for debugging (runs/ is gitignored)
+
+# ----------------------------------------------------------------------------- skills
+# Catalog agreed for the project. `enabled` here overrides skill.yaml.
+# A skill listed here whose folder does not exist yet is reported as "not implemented" in the manifest; it is not an error.
+# Anything under `settings` is merged over that skill's own defaults.
+# Order inside each group is the intended implementation order. MVP skills are enabled; stretch skills are off.
+skills:
+  # --- foundation (pass 0)
+  repo_profiler:           {enabled: true}      # MVP | scanner | languages, frameworks, manifests, web vs native
+
+  # --- security (priority 1)
+  secrets_scan:            {enabled: true}      # MVP | scanner
+  sast_scan:               {enabled: true}      # MVP | scanner
+  dependency_vuln_scan:    {enabled: true}      # MVP | scanner | needs network or an offline advisory database
+  config_scan:             {enabled: true}      # MVP | scanner
+  secret_triage:           {enabled: true}      # MVP | triage
+  # Example of overriding a skill's model from here (alias must exist in models.yaml):
+  #   secret_triage: {enabled: true, model: {pin: [code-risk-classifier], fallback_tier: small-fast}}
+  sast_triage:             {enabled: true}      # MVP | triage
+  security_severity:       {enabled: true}      # MVP | severity
+  dependency_health:       {enabled: false}     # stretch | scanner | needs network
+  config_triage:           {enabled: false}     # stretch | triage
+  input_surface_mapper:    {enabled: false}     # stretch | scanner + light LLM
+  input_validation_review: {enabled: false}     # stretch | discovery
+  security_fix:            {enabled: false}     # stretch | fix
+
+  # --- green_it (priority 2)
+  asset_weight_scan:                            # MVP | scanner | severity comes from measured size
+    enabled: true
+    settings:
+      thresholds_bytes: {minor: 300000, major: 1000000, critical: 5000000}   # starting points, tune them
+  repo_bloat_scan:                              # MVP | scanner
+    enabled: true
+    settings:
+      thresholds_bytes: {minor: 1000000, major: 5000000, critical: 25000000} # committed large files
+  unused_deps_scan:        {enabled: true}      # MVP | scanner
+  heavy_deps_scan:         {enabled: true}      # MVP | scanner
+  third_party_scan:        {enabled: true}      # MVP | scanner
+  heavy_dep_triage:        {enabled: true}      # MVP | triage
+  green_severity:          {enabled: true}      # MVP | severity
+  loading_patterns_scan:   {enabled: false}     # stretch | scanner
+  network_patterns_scan:   {enabled: false}     # stretch | scanner
+  asset_triage:            {enabled: false}     # stretch | triage
+  network_triage:          {enabled: false}     # stretch | triage
+  hot_path_review:         {enabled: false}     # stretch | discovery
+  green_fix:               {enabled: false}     # stretch | fix
+
+  # --- accessibility (priority 3)
+  markup_a11y_scan:        {enabled: true}      # MVP | scanner
+  heading_structure_scan:  {enabled: true}      # MVP | scanner
+  keyboard_scan:           {enabled: true}      # MVP | scanner
+  a11y_triage:             {enabled: true}      # MVP | triage
+  a11y_severity:                                # MVP | severity
+    enabled: true
+    settings:
+      extra_guidance: |
+        critical: a user cannot complete a task at all (keyboard trap, unlabeled form control, no accessible name on the only control).
+        major: the task is possible but significantly harder (skipped heading levels, missing alt text on informative images).
+        minor: cosmetic or best-practice issue with little practical impact.
+  contrast_scan:           {enabled: false}     # stretch | scanner | static contrast is approximate
+  aria_misuse_scan:        {enabled: false}     # stretch | scanner
+  media_motion_scan:       {enabled: false}     # stretch | scanner
+  alt_text_triage:         {enabled: false}     # stretch | triage
+  rendered_a11y_audit:     {enabled: false}     # stretch | discovery | needs a running app, Playwright and axe-core
+  native_a11y_scan:        {enabled: false}     # stretch | scanner | native stacks only
+  a11y_fix:                {enabled: false}     # stretch | fix
+
+  # --- general_practices (priority 4, all stretch)
+  docs_presence_scan:      {enabled: false}
+  tests_ci_scan:           {enabled: false}
+  repo_hygiene_scan:       {enabled: false}
+  practices_triage:        {enabled: false}
+  architecture_review:     {enabled: false}
+  practices_severity:      {enabled: false}
