@@ -1,1 +1,5 @@
 opencode.json
+.*
+*.py[cod]
+node_modules
+package*
