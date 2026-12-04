@@ -1,0 +1,35 @@
+name: repo_profiler
+description: >
+  Pass 0 scanner that detects languages, frameworks, manifests, project type (web/native/cli/library), and file inventory.
+axis: general_practices
+kind: scanner
+enabled: true
+
+requires: []
+applies_when: {}
+
+model: null
+
+fan_out:
+  max_parallel: 1
+  batch_size: 1
+
+settings:
+  include:
+    - "**/*"
+  exclude:
+    - "**/.git/**"
+    - "**/.venv/**"
+    - "**/venv/**"
+    - "**/__pycache__/**"
+    - "**/node_modules/**"
+    - "**/.next/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/target/**"
+    - "**/vendor/**"
+    - "**/*.lock"
+  max_files: 5000
+  max_file_bytes: 524288
+  max_inventory_files: 200
+  emit_manifest_findings: true
