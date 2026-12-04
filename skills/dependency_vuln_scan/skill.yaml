@@ -1,0 +1,43 @@
+name: dependency_vuln_scan
+description: >
+  Scans lockfiles and manifests for known package vulnerabilities via OSV-Scanner or OSV query API.
+axis: security
+kind: scanner
+enabled: true
+
+requires:
+  - repo_profiler
+applies_when: {}
+
+model: null
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  include:
+    - "**/package-lock.json"
+    - "**/yarn.lock"
+    - "**/pnpm-lock.yaml"
+    - "**/requirements*.txt"
+    - "**/poetry.lock"
+    - "**/Pipfile.lock"
+    - "**/Cargo.lock"
+    - "**/go.mod"
+    - "**/go.sum"
+    - "**/Gemfile.lock"
+    - "**/composer.lock"
+  exclude:
+    - "**/node_modules/**"
+    - "**/.git/**"
+    - "**/.venv/**"
+    - "**/venv/**"
+    - "**/__pycache__/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/vendor/**"
+  max_evidence_chars: 200
+  allow_network: false
+  osv_api_url: "https://api.osv.dev/v1/querybatch"
+  request_timeout_seconds: 8

@@ -1,0 +1,34 @@
+name: dependency_health
+description: >
+  Checks registry metadata (PyPI / npm) for deprecated or inactive packages when network access is enabled.
+axis: general_practices
+kind: scanner
+enabled: true
+
+requires:
+  - repo_profiler
+applies_when: {}
+
+model: null
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  include:
+    - "**/package.json"
+    - "**/requirements*.txt"
+    - "**/pyproject.toml"
+  exclude:
+    - "**/node_modules/**"
+    - "**/.git/**"
+    - "**/.venv/**"
+    - "**/venv/**"
+    - "**/__pycache__/**"
+    - "**/dist/**"
+    - "**/build/**"
+  max_evidence_chars: 200
+  allow_network: false
+  max_packages_per_repo: 50
+  request_timeout_seconds: 6

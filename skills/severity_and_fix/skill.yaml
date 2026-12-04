@@ -1,0 +1,26 @@
+name: severity_and_fix
+description: >
+  Normalizes finding severity and generates concrete, context-aware remediation per finding.
+axis: general_practices
+kind: triage
+enabled: true
+
+requires:
+  - secrets_triage
+  - sast_triage
+  - config_triage
+  - dependency_vuln_scan
+  - input_validation_review
+applies_when: {}
+
+model:
+  tier: small-fast
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  context_lines: 8
+  include_candidates_if_untriaged: true
+  extra_guidance: ""
