@@ -1,0 +1,18 @@
+name: hot_path_review
+description: Bounded LLM review of likely hot code paths for avoidable repeated work.
+axis: green_it
+kind: discovery
+enabled: false
+requires: [repo_profiler]
+applies_when: {}
+model: {tier: small-fast}
+fan_out: {max_parallel: 2, batch_size: 1}
+settings:
+  include: ["**/*.py", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.go", "**/*.java", "**/*.rs"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**", "**/tests/**"]
+  max_files: 100
+  max_reviews: 30
+  max_file_lines: 1500
+  context_radius: 12
+  min_confidence: 0.65
+  extra_guidance: ""
