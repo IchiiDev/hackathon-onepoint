@@ -1,0 +1,13 @@
+name: contrast_scan
+description: Estimate WCAG contrast for foreground and background colors declared in the same CSS rule.
+axis: accessibility
+kind: scanner
+enabled: false
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.css", "**/*.scss"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**"]
+  minimum_ratio: 4.5

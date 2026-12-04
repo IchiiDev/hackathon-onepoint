@@ -1,0 +1,27 @@
+name: native_a11y_scan
+description: Detect likely unlabeled native images and gesture-only controls in platform source files.
+axis: accessibility
+kind: scanner
+enabled: false
+requires: [repo_profiler]
+applies_when:
+  stack: [native, mixed]
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.xml", "**/*.swift", "**/*.dart", "**/*.kt", "**/*.java", "**/*.jsx", "**/*.tsx"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/build/**", "**/vendor/**"]
+  max_evidence_chars: 200
+  rules:
+    - rule_id: A11Y-NATIVE-IMAGE-LABEL
+      title: Native image may have no accessibility label
+      regex: '(?i)(?:<ImageView\b(?![^\n]*contentDescription)|<Image\b(?![^\n]*(?:accessibilityLabel|semanticLabel|alt)=))'
+      confidence: 0.65
+      explanation: A native image control appears without a platform accessibility description.
+      remediation: Provide a concise accessibility label, or mark the image decorative when appropriate.
+    - rule_id: A11Y-NATIVE-GESTURE
+      title: Gesture handler may not be keyboard or screen-reader accessible
+      regex: '(?i)(?:GestureDetector\s*\([^)\n]*onTap\s*:|<div\b[^\n]*onPress=)'
+      confidence: 0.65
+      explanation: A gesture-only handler may not expose an accessible role or action.
+      remediation: Use a native interactive control or expose the role, label, and equivalent accessibility action.

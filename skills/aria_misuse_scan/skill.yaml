@@ -1,0 +1,12 @@
+name: aria_misuse_scan
+description: Find invalid and redundant roles and aria-hidden applied to focusable elements.
+axis: accessibility
+kind: scanner
+enabled: false
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.html", "**/*.htm", "**/*.jsx", "**/*.tsx", "**/*.vue"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**"]

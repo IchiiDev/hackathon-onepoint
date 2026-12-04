@@ -1,0 +1,12 @@
+name: keyboard_scan
+description: Detect pointer-only click handlers, positive tabindex values, and removed focus indicators.
+axis: accessibility
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.html", "**/*.htm", "**/*.jsx", "**/*.tsx", "**/*.vue", "**/*.css", "**/*.scss"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**"]

@@ -1,0 +1,23 @@
+name: heavy_deps_scan
+description: Flag known heavy packages when source uses a narrow API surface.
+axis: green_it
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*"]
+  exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**"]
+  max_named_imports: 2
+  packages:
+    lodash: Use per-function imports or native JavaScript where practical.
+    moment: Compare native Intl or a smaller date library for the used features.
+    date-fns: Import individual functions and check bundler tree shaking.
+    '@fortawesome/fontawesome-free': Import only icons used by the app.
+    '@material-ui/icons': Import only icons used by the app.
+    '@mui/icons-material': Import only icons used by the app.
+    pandas: Check whether built-in CSV or a smaller data tool suffices.
+    numpy: Check whether the workload requires array operations.
+    matplotlib: Keep plotting dependencies out of runtime deployments when unused there.

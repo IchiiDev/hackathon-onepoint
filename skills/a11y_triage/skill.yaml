@@ -1,0 +1,23 @@
+name: a11y_triage
+description: Review static accessibility candidates in context and mark them confirmed, dismissed, or uncertain.
+axis: accessibility
+kind: triage
+enabled: true
+requires:
+  - markup_a11y_scan
+  - heading_structure_scan
+  - keyboard_scan
+  - contrast_scan
+  - aria_misuse_scan
+  - media_motion_scan
+  - native_a11y_scan
+  - alt_text_triage
+applies_when: {}
+model:
+  tier: small-fast
+fan_out: {max_parallel: 2, batch_size: 1}
+settings:
+  context_lines: 6
+  escalation_tier: null
+  escalate_below_confidence: 0.7
+  extra_guidance: ""

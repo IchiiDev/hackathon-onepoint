@@ -1,0 +1,13 @@
+name: network_patterns_scan
+description: Detect possible requests in loops, polling, repeated endpoints, and database query loops.
+axis: green_it
+kind: scanner
+enabled: false
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.py", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx"]
+  exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**"]
+  min_poll_interval_ms: 5000

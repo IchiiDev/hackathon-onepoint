@@ -1,0 +1,16 @@
+name: a11y_severity
+description: Prioritize accessibility findings by their effect on users' ability to complete tasks.
+axis: accessibility
+kind: severity
+enabled: true
+requires:
+  - a11y_triage
+  - alt_text_triage
+  - rendered_a11y_audit
+applies_when: {}
+model:
+  tier: small-fast
+fan_out: {max_parallel: 2, batch_size: 1}
+settings:
+  context_lines: 6
+  extra_guidance: ""

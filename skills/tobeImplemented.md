@@ -61,6 +61,11 @@ Severity is subjective here. Nothing in Green IT is "critical" the way a leaked 
 
 ### Axis 3 accessibility
 
+Implementation status: all 12 skills in this axis now have a skill folder and implementation. MVP entries are enabled
+in `settings/pipeline.yaml`; stretch entries remain disabled by default. The rendered audit accepts results only
+through a runner-provided accessibility-audit tool, because the pipeline core and sandboxed browser runner are not
+implemented yet.
+
 Same split as before. Most checks can be done statically by parsing HTML, JSX, templates and CSS. Rendering-based tools like axe-core need a running app, so they stay optional.
 
 Proposed accessibility catalog

@@ -1,0 +1,10 @@
+name: network_triage
+description: Judge whether flagged repeated requests, polling, or query loops are avoidable.
+axis: green_it
+kind: triage
+enabled: false
+requires: [network_patterns_scan]
+applies_when: {}
+model: {tier: small-fast}
+fan_out: {max_parallel: 2, batch_size: 1}
+settings: {context_lines: 10, escalation_tier: null, escalate_below_confidence: 0.65}
