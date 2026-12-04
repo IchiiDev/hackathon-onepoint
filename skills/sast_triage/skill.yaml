@@ -1,0 +1,23 @@
+name: sast_triage
+description: >
+  Triage SAST candidate findings (SQL injection, command injection, XSS) to filter false positives and tests.
+axis: security
+kind: triage
+enabled: true
+
+requires:
+  - sast_scan
+applies_when: {}
+
+model:
+  tier: small-fast
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  context_lines: 8
+  escalation_tier: null
+  escalate_below_confidence: 0.7
+  extra_guidance: ""

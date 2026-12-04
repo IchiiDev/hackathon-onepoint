@@ -1,0 +1,70 @@
+name: sast_scan
+description: >
+  SAST scanner (Semgrep/Bandit-aligned rules) covering SQL injection, command injection, and XSS patterns.
+axis: security
+kind: scanner
+enabled: true
+
+requires:
+  - repo_profiler
+applies_when: {}
+
+model: null
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  include:
+    - "**/*.py"
+    - "**/*.js"
+    - "**/*.jsx"
+    - "**/*.ts"
+    - "**/*.tsx"
+    - "**/*.html"
+    - "**/*.php"
+    - "**/*.java"
+    - "**/*.go"
+  exclude:
+    - "**/node_modules/**"
+    - "**/.git/**"
+    - "**/.venv/**"
+    - "**/venv/**"
+    - "**/__pycache__/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/vendor/**"
+    - "**/*.min.js"
+  max_evidence_chars: 200
+  use_external_tools_if_available: true
+  rules:
+    - rule_id: SAST-SQL-001
+      category: sql_injection
+      title: Potential SQL Injection via String Interpolation or Concatenation
+      severity: critical
+      confidence: 0.7
+      basis: measured
+      regex: "(?i)(?:select|insert|update|delete|drop|alter)\\s+.{0,80}(?:\\+|%s|\\{\\s*\\w*\\s*\\}|\\$\\{[^}]+\\})"
+      explanation: SQL statement appears to concatenate or interpolate dynamic values instead of using bound parameters.
+      remediation: Use parameterized queries or prepared statements instead of string concatenation or interpolation.
+
+    - rule_id: SAST-CMD-001
+      category: command_injection
+      title: Potential OS Command Injection
+      severity: critical
+      confidence: 0.75
+      basis: measured
+      regex: "(?i)(?:os\\.system|os\\.popen|subprocess\\.(?:run|Popen|call|check_output)|child_process\\.(?:exec|execSync|spawn)|eval|exec)\\s*\\("
+      explanation: Dynamic command or code execution call detected; verify untrusted input cannot reach arguments or shell=True.
+      remediation: Avoid shell execution and untrusted input in exec/eval; pass argument lists with shell=False and strict validation.
+
+    - rule_id: SAST-XSS-001
+      category: xss
+      title: Potential Cross-Site Scripting (XSS) Sink
+      severity: major
+      confidence: 0.7
+      basis: measured
+      regex: "(?i)(?:dangerouslySetInnerHTML|innerHTML\\s*=|outerHTML\\s*=|document\\.write\\s*\\(|v-html\\s*=|mark_safe\\s*\\()"
+      explanation: Raw HTML or DOM sink detected; unescaped user input can execute scripts in the browser.
+      remediation: Sanitize or encode untrusted data before rendering into HTML or DOM sinks.
