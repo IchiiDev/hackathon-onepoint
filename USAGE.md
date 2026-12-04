@@ -2,10 +2,10 @@
 
 How to set up a machine, configure the settings, launch the pipeline and read the results.
 
-**Status of this document.** Sections 1 to 5 describe things that exist today and have been tested against mocks
-(not yet against real Ollama or real scanners). Sections 6 to 9 describe the **planned interface** of the runner,
-which is not written yet: the command name and flags may change when `core/` is implemented. Every command in
-sections 6 to 9 is marked `[planned]`. No skills are implemented yet, only the template.
+**Status of this document.** Sections 1 to 5 describe setup and settings. Accessibility skills now include static
+scanners and model-assisted stages with offline unit tests; the rendered audit requires a runner-provided tool hook.
+The `core/` runner is not written, so no end-to-end pipeline run has been verified. Sections 6 to 9 describe the
+**planned interface** of the runner, and every command there is marked `[planned]`.
 
 ## 1. Prerequisites
 

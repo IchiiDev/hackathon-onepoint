@@ -1,0 +1,12 @@
+name: media_motion_scan
+description: Detect autoplay media, videos without captions, disabled zoom, and motion without reduced-motion handling.
+axis: accessibility
+kind: scanner
+enabled: false
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.html", "**/*.htm", "**/*.jsx", "**/*.tsx", "**/*.vue", "**/*.css", "**/*.scss"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**"]

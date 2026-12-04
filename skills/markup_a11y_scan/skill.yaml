@@ -1,0 +1,15 @@
+name: markup_a11y_scan
+description: Detect missing accessible names, image alternatives, document metadata, and duplicate ids in markup.
+axis: accessibility
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.html", "**/*.htm", "**/*.jsx", "**/*.tsx", "**/*.vue"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**"]
+  max_evidence_chars: 200
+  generic_alt_text: ["image", "picture", "photo", "graphic", "img"]
+  filename_alt_extensions: [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"]

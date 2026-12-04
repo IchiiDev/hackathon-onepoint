@@ -89,6 +89,7 @@ target_repo/     local clone of the repository being audited (gitignored)
 - [x] Settings: `pipeline.yaml`, `models.yaml`, per-machine overrides, validator
 - [x] Scripts: environment check, model download, benchmark, settings validation
 - [x] Skill template and the skill contract
+- [x] Accessibility skill modules (MVP and stretch) with focused offline tests
 - [ ] `core/`: schema, runner, registry, model routing, repo tools, report builder
 - [ ] MVP skills (security first)
 - [ ] Stretch skills

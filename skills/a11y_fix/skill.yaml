@@ -1,0 +1,12 @@
+name: a11y_fix
+description: Write a concise, context-aware remediation for an active accessibility finding.
+axis: accessibility
+kind: fix
+enabled: false
+requires: [a11y_severity]
+applies_when: {}
+model:
+  tier: strong-reasoning
+fan_out: {max_parallel: 2, batch_size: 1}
+settings:
+  context_lines: 8
