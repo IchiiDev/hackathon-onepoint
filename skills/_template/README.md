@@ -53,4 +53,3 @@ Never hard-code a model name in `run.py`.
 - [ ] File and line numbers come from tool output
 - [ ] The skill never writes to the target repo
 - [ ] `settings` holds every threshold and rule, so they can be tuned without editing code
-

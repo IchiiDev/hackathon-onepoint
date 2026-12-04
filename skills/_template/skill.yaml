@@ -9,7 +9,7 @@
 name: example_skill              # unique, lowercase snake_case, MUST equal the folder name
 description: >                   # one line: what this skill checks or decides (shown in the trace)
   Example scanner that flags TODO/FIXME markers using rules defined below.
-axis: general_practices          # security | green_it | accessibility | general_practices
+axis: general_practices          # security | green_it | accessibility | general_practices | core (profiler only)
 kind: scanner                    # scanner | triage | discovery | severity | fix
 enabled: false                   # the template ships disabled so it can never run by accident
 
@@ -27,7 +27,7 @@ applies_when: {}                 # e.g. {stack: [web]} or {language: [python]}; 
 #     tier: small-fast                       # generic: resolved through settings/models.yaml
 #
 #   model:
-#     pin: [hf:org/specialist-model]         # specific model(s), tried in order (registered in models.yaml)
+#     pin: [code-risk-classifier]            # alias(es) from the registry in settings/models.yaml, tried in order
 #     fallback_tier: small-fast              # optional: used if every pinned model is unavailable
 #                                            # without it, an unavailable pinned model => skill is SKIPPED
 model: null

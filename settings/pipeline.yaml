@@ -8,8 +8,8 @@
 
 # ----------------------------------------------------------------------------- target
 target:
-  path: ./target_repo          # local clone of the repository to audit. Treated as READ-ONLY.
-  # url: https://github.com/ORG/REPO.git   # if set and `path` does not exist, the runner clones it
+  #path: ./target_repo          # local clone of the repository to audit. Treated as READ-ONLY.
+  url: https://github.com/RoxaneGall/audit-05-piscine   # if set and `path` does not exist, the runner clones it
   ref: null                    # branch, tag or commit; null = whatever is checked out
 
 # ----------------------------------------------------------------------------- run
@@ -51,6 +51,7 @@ scan:
   max_file_bytes: 1000000      # larger files are not read line by line (they can still be flagged by size)
   include_git_history: true    # secrets_scan also searches past commits
   follow_symlinks: false
+  tracked_only: true           # with a git repo, only files tracked by git are scanned (what a fresh clone contains)
 
 # ----------------------------------------------------------------------------- concurrency
 concurrency:
@@ -68,7 +69,6 @@ privacy:
 # ----------------------------------------------------------------------------- report
 report:
   formats: [markdown, json]    # json = findings.json next to the report
-  language: en                 # en | fr  (not decided yet)
   title: "Repository audit report"
   min_severity: minor          # critical | major | minor. "minor" keeps everything.
   include_statuses: [confirmed, candidate]   # candidate = reported by a scanner, not reviewed by triage

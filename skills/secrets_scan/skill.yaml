@@ -1,88 +1,60 @@
 name: secrets_scan
-description: >
-  Scanner for hardcoded credentials, API tokens, and private keys in the codebase.
+description: Finds committed secrets (API keys, tokens, private keys, credentials in URLs, hard-coded credentials) and sensitive files.
 axis: security
 kind: scanner
 enabled: true
-
-requires: []
+requires: [repo_profiler]
 applies_when: {}
-
 model: null
-
-fan_out:
-  max_parallel: 2
-  batch_size: 1
-
+fan_out: {max_parallel: 1, batch_size: 1}
 settings:
-  include:
-    - "**/*.py"
-    - "**/*.js"
-    - "**/*.jsx"
-    - "**/*.ts"
-    - "**/*.tsx"
-    - "**/*.json"
-    - "**/*.yaml"
-    - "**/*.yml"
-    - "**/*.env*"
-    - "**/*.sh"
-    - "**/*.go"
-    - "**/*.java"
-    - "**/*.rb"
-    - "**/*.php"
-  exclude:
-    - "**/node_modules/**"
-    - "**/.git/**"
-    - "**/.venv/**"
-    - "**/venv/**"
-    - "**/__pycache__/**"
-    - "**/dist/**"
-    - "**/build/**"
-    - "**/vendor/**"
-    - "**/*.lock"
+  exclude: ['**/package-lock.json', '**/yarn.lock', '**/pnpm-lock.yaml', '**/*.lock', '**/poetry.lock', '**/*.svg', '**/*.ipynb']
+  max_line_chars: 2000          # longer lines (minified or generated) are skipped
   max_evidence_chars: 200
-  rules:
-    - rule_id: SEC-001
-      regex: "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"
-      title: Hardcoded AWS Access Key ID
-      severity: critical
-      confidence: 0.85
-      basis: measured
-      explanation: Potential AWS access key identifier found in repository files.
-      remediation: Revoke the key and load credentials from environment variables or a secrets manager.
-
-    - rule_id: SEC-002
-      regex: "-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
-      title: Private Key Block in Repository
-      severity: critical
-      confidence: 0.9
-      basis: measured
-      explanation: Private key header detected in source or configuration text.
-      remediation: Remove private key material from the repository and git history, then rotate the key.
-
-    - rule_id: SEC-003
-      regex: "\\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|sk_live_[0-9a-zA-Z]{24,}|xox[baprs]-[0-9A-Za-z-]{10,})\\b"
-      title: Hardcoded Service or API Token
-      severity: critical
-      confidence: 0.8
-      basis: measured
-      explanation: Known provider token format matched in code or config.
-      remediation: Rotate the exposed token and inject it at runtime via environment variables.
-
-    - rule_id: SEC-004
-      regex: "\\b(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|redis|amqp)://[^/\\s:@]+:[^/\\s@]+@[^/\\s:]+"
-      title: Credentials Embedded in Connection URI
+  # Findings in these paths keep their severity but get a lower confidence (triage then decides).
+  low_confidence_paths: ['**/tests/**', '**/test/**', '**/test_*.py', '**/*.test.*', '**/*.spec.*', '**/fixtures/**', '**/docs/**', '**/*.md', '**/*.example', '**/*.sample', '**/*.template']
+  low_confidence_factor: 0.5
+  # generic rule: values that are clearly references or placeholders are not reported
+  ignore_value_regex: '(?i)^(\$\{|\$\(|<|%\(|\{\{|process\.env|os\.environ|getenv|env\(|config\.|settings\.|changeme|change-me|your[_-]|xxx+|\*+|null|none|true|false|example)'
+  remediation: >
+    Treat the credential as compromised: revoke and rotate it now, remove it from the code (and from git history if it was
+    ever pushed), load it from an environment variable or a secret manager, and add the file to .gitignore.
+  patterns:
+    - {rule_id: private-key, regex: '-----BEGIN [A-Z ]*PRIVATE KEY-----', title: Private key committed, severity: critical, confidence: 0.95}
+    - {rule_id: aws-access-key, regex: '\b(AKIA|ASIA)[A-Z0-9]{16}\b', title: AWS access key id committed, severity: critical, confidence: 0.9}
+    - {rule_id: stripe-live-key, regex: '\b(sk|rk)_live_[A-Za-z0-9]{16,}', title: Stripe live secret key committed, severity: critical, confidence: 0.95}
+    - {rule_id: github-token, regex: '\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}', title: GitHub token committed, severity: critical, confidence: 0.95}
+    - {rule_id: slack-token, regex: '\bxox[abprs]-[A-Za-z0-9-]{10,}', title: Slack token committed, severity: critical, confidence: 0.9}
+    - {rule_id: llm-api-key, regex: '\b(sk-ant-|sk-proj-)[A-Za-z0-9_\-]{30,}|\bxai-[A-Za-z0-9]{30,}', title: LLM provider API key committed, severity: critical, confidence: 0.9}
+    - {rule_id: google-api-key, regex: '\bAIza[0-9A-Za-z_\-]{35}\b', title: Google API key committed, severity: major, confidence: 0.85}
+    - {rule_id: jwt, regex: '\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}', title: JSON Web Token committed, severity: major, confidence: 0.7}
+    - {rule_id: url-credentials, regex: '[a-z][a-z0-9+.\-]*://[^/\s:@''"]+:[^@\s/''"]{4,}@', title: Credentials embedded in a URL, severity: major, confidence: 0.7}
+    - rule_id: hardcoded-credential
+      regex: '(?i)(secret|passw(or)?d|passwd|api[_\-]?key|access[_\-]?key|private[_\-]?key|auth[_\-]?token|token)\w*["'']?\s*[:=]\s*["''](?P<value>[^"''\s]{8,})["'']'
+      title: Hard-coded credential
       severity: major
-      confidence: 0.75
-      basis: measured
-      explanation: Connection string includes an inline username and password.
-      remediation: Pass credentials via environment variables or secret references instead of hardcoding in URIs.
-
-    - rule_id: SEC-005
-      regex: "(?i)\\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\\b\\s*[:=]\\s*['\"][^'\"\\s]{12,}['\"]"
-      title: Potential Hardcoded Secret Assignment
+      confidence: 0.5
+    - rule_id: env-style-credential
+      files: ['**/.env', '**/.env.*', '**/*.env', '**/*.properties', '**/*.ini', '**/*.cfg', '**/*.conf', '**/*.toml', '**/*.yml', '**/*.yaml']
+      regex: '(?i)^\s*(export\s+)?[\w.\-]*(secret|passw(or)?d|passwd|api[_\-]?key|access[_\-]?key|private[_\-]?key|token)[\w.\-]*\s*[:=]\s*(?P<value>[^\s"''#]{8,})\s*(#.*)?$'
+      title: Credential value in a configuration file
       severity: major
       confidence: 0.55
-      basis: estimated
-      explanation: Literal credential-like assignment detected; requires triage to rule out placeholders or tests.
-      remediation: Move secret values out of source files into environment configuration or a vault.
+  # Files that should not be in a repository at all. Reported only if tracked by git (or if there is no git).
+  sensitive_files:
+    - {glob: '**/.env', severity: major, title: Environment file committed}
+    - {glob: '**/.env.*', not: ['**/*.example', '**/*.sample', '**/*.template', '**/.env.example'], severity: major, title: Environment file committed}
+    - {glob: '**/id_rsa', severity: critical, title: SSH private key file committed}
+    - {glob: '**/id_dsa', severity: critical, title: SSH private key file committed}
+    - {glob: '**/id_ecdsa', severity: critical, title: SSH private key file committed}
+    - {glob: '**/id_ed25519', severity: critical, title: SSH private key file committed}
+    - {glob: '**/*.pem', severity: major, title: Certificate or key file committed}
+    - {glob: '**/*.p12', severity: critical, title: Keystore committed}
+    - {glob: '**/*.pfx', severity: critical, title: Keystore committed}
+    - {glob: '**/*.jks', severity: critical, title: Keystore committed}
+    - {glob: '**/*.keystore', severity: critical, title: Keystore committed}
+    - {glob: '**/credentials.json', severity: major, title: Credentials file committed}
+    - {glob: '**/service-account*.json', severity: critical, title: Service account key committed}
+    - {glob: '**/.netrc', severity: major, title: Credentials file committed}
+    - {glob: '**/.htpasswd', severity: major, title: Password file committed}
+    - {glob: '**/*.tfvars', severity: minor, title: Terraform variables file committed (may hold secrets)}

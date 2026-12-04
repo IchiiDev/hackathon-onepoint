@@ -108,6 +108,8 @@ def check_pipeline(pipe, tiers, registry):
         if axis not in AXES:
             err(f"pipeline.yaml: unknown axis '{axis}'")
     rep = pipe.get("report") or {}
+    if "language" in rep and rep["language"] != "en":
+        err("pipeline.yaml: report.language was removed; the report is English only")
     for f in rep.get("formats", []) or []:
         if f not in REPORT_FORMATS:
             err(f"pipeline.yaml: unknown report format '{f}'")
@@ -157,8 +159,8 @@ def check_skill_folders(folders, catalog, tiers, registry):
             err(f"{w}: kind must be one of {sorted(KINDS)}")
         if not (path / "run.py").exists():
             err(f"{w}: missing run.py")
-        if sk.get("kind") != "scanner" and not sk.get("model"):
-            warn(f"{w}: kind '{sk.get('kind')}' normally declares a model (severity skills may be rule-based)")
+        if sk.get("kind") in ("triage", "discovery", "fix") and not sk.get("model"):
+            warn(f"{w}: kind '{sk.get('kind')}' normally declares a model ")
         if sk.get("kind") == "scanner" and sk.get("model"):
             warn(f"{w}: scanners do not use an LLM; the model block is ignored")
         if sk.get("model") and not (path / "prompt.md").exists():
@@ -168,7 +170,7 @@ def check_skill_folders(folders, catalog, tiers, registry):
             if dep not in names:
                 (warn if dep in catalog else err)(
                     f"{w}: requires '{dep}' which has no folder yet"
-                    + (" (it is in the catalog, so this skill will be skipped)" if dep in catalog else ""))
+                    + (" (it is in the catalog: the runner ignores it until it exists and runs with the other requirements)" if dep in catalog else ""))
         if folder not in catalog:
             warn(f"{w}: not listed in pipeline.yaml skills, so it is disabled unless skill.yaml enables it")
     # cycle detection

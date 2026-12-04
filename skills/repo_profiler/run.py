@@ -1,259 +1,121 @@
-from __future__ import annotations
-
+"""repo_profiler: one pass over the repo to describe it. Output goes in SkillResult.data (profile.json)."""
 import json
-import re
-from pathlib import Path
-from typing import Any
+from collections import Counter
 
-from core.schema import Finding, SkillResult, make_id
+from core.schema import SkillResult
 
-EXTENSION_TO_LANGUAGE: dict[str, str] = {
-    ".py": "python",
-    ".pyi": "python",
-    ".js": "javascript",
-    ".jsx": "javascript",
-    ".mjs": "javascript",
-    ".cjs": "javascript",
-    ".ts": "typescript",
-    ".tsx": "typescript",
-    ".go": "go",
-    ".rs": "rust",
-    ".java": "java",
-    ".kt": "kotlin",
-    ".c": "c",
-    ".h": "c",
-    ".cpp": "cpp",
-    ".cc": "cpp",
-    ".cxx": "cpp",
-    ".hpp": "cpp",
-    ".cs": "csharp",
-    ".rb": "ruby",
-    ".php": "php",
-    ".swift": "swift",
-    ".sh": "shell",
-    ".bash": "shell",
-    ".ps1": "powershell",
-    ".sql": "sql",
-    ".html": "html",
-    ".css": "css",
-    ".scss": "scss",
-    ".json": "json",
-    ".yaml": "yaml",
-    ".yml": "yaml",
-    ".toml": "toml",
-    ".md": "markdown",
-    ".dockerfile": "dockerfile",
+LANGS = {
+    ".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+    ".ts": "typescript", ".tsx": "typescript", ".java": "java", ".kt": "kotlin", ".swift": "swift", ".dart": "dart",
+    ".go": "go", ".rs": "rust", ".rb": "ruby", ".php": "php", ".cs": "csharp", ".c": "c", ".h": "c", ".cpp": "cpp",
+    ".html": "html", ".htm": "html", ".css": "css", ".scss": "css", ".sass": "css", ".less": "css",
+    ".vue": "vue", ".svelte": "svelte", ".sh": "shell", ".sql": "sql", ".tf": "terraform",
 }
-
-MANIFEST_FILENAMES: dict[str, str] = {
-    "pyproject.toml": "python",
-    "requirements.txt": "python",
-    "setup.py": "python",
-    "Pipfile": "python",
-    "poetry.lock": "python",
-    "package.json": "javascript",
-    "tsconfig.json": "typescript",
-    "go.mod": "go",
-    "Cargo.toml": "rust",
-    "pom.xml": "java",
-    "build.gradle": "java",
-    "build.gradle.kts": "kotlin",
-    "Gemfile": "ruby",
-    "composer.json": "php",
-    "Package.swift": "swift",
-    "Dockerfile": "dockerfile",
-    "docker-compose.yml": "docker",
-    "docker-compose.yaml": "docker",
+MARKUP_EXT = {".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".php", ".erb", ".ejs", ".hbs", ".njk"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".bmp", ".tiff"}
+MANIFESTS = {
+    "package.json": "npm", "requirements.txt": "pip", "pyproject.toml": "python", "Pipfile": "pipenv",
+    "pom.xml": "maven", "build.gradle": "gradle", "build.gradle.kts": "gradle", "go.mod": "go", "Cargo.toml": "cargo",
+    "composer.json": "composer", "Gemfile": "bundler", "pubspec.yaml": "pub", "Dockerfile": "docker",
+    "docker-compose.yml": "docker", "docker-compose.yaml": "docker", "Package.swift": "swiftpm", "Podfile": "cocoapods",
 }
-
-FRAMEWORK_MARKERS: dict[str, list[str]] = {
-    "fastapi": ["fastapi"],
-    "flask": ["flask"],
-    "django": ["django"],
-    "react": ["\"react\"", "'react'"],
-    "next": ["\"next\"", "'next'", "next.config."],
-    "vue": ["\"vue\"", "'vue'"],
-    "angular": ["@angular/core", "angular.json"],
-    "express": ["\"express\"", "'express'"],
-    "nestjs": ["@nestjs/core"],
-    "spring": ["org.springframework"],
-    "tokio": ["tokio"],
-    "gin": ["github.com/gin-gonic/gin"],
-}
-
-WEB_MARKERS = {
-    "react", "next", "vue", "angular", "express", "nestjs",
-    "fastapi", "flask", "django", "html", "css", "scss",
-}
-
-NATIVE_LANGUAGES = {"c", "cpp", "rust", "go", "swift", "kotlin", "java", "csharp"}
-
-
-def _detect_frameworks_from_text(text: str, filename: str, detected: set[str]) -> None:
-    lowered = text.lower()
-    for fw, markers in FRAMEWORK_MARKERS.items():
-        if any(m.lower() in lowered or m.lower() in filename.lower() for m in markers):
-            detected.add(fw)
-
-
-def _classify_app_type(
-    languages: list[str],
-    frameworks: list[str],
-    files: list[str],
-) -> str:
-    fw_set = set(frameworks)
-    lang_set = set(languages)
-    has_web = bool(fw_set & WEB_MARKERS) or any(
-        f.endswith((".html", ".css", ".scss", ".tsx", ".jsx")) for f in files
-    )
-    has_native = bool(lang_set & NATIVE_LANGUAGES) or any(
-        f.endswith(("Cargo.toml", "go.mod", "CMakeLists.txt")) for f in files
-    )
-    has_cli = any(
-        re.search(r"(cli|argparse|typer|click|cobra|clap)", f, re.IGNORECASE)
-        for f in files
-    )
-
-    if has_web and has_native:
-        return "mixed"
-    if has_web:
-        return "web"
-    if has_native:
-        return "native"
-    if has_cli:
-        return "cli"
-    return "library"
+LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Pipfile.lock", "Cargo.lock",
+             "composer.lock", "Gemfile.lock", "go.sum", "pubspec.lock", "Podfile.lock"}
+JS_FRAMEWORKS = {"react": "react", "vue": "vue", "@angular/core": "angular", "svelte": "svelte", "next": "next",
+                 "nuxt": "nuxt", "express": "express", "fastify": "fastify", "@nestjs/core": "nestjs",
+                 "react-native": "react-native", "electron": "electron", "jquery": "jquery", "bootstrap": "bootstrap"}
+PY_FRAMEWORKS = ["django", "flask", "fastapi", "tornado", "streamlit", "pyramid"]
 
 
 def run(ctx) -> SkillResult:
-    cfg = ctx.settings or {}
-    include = cfg.get("include", ["**/*"])
-    exclude = cfg.get("exclude", [])
-    max_files = int(cfg.get("max_files", 5000))
-    max_file_bytes = int(cfg.get("max_file_bytes", 524_288))
-    max_inventory = int(cfg.get("max_inventory_files", 200))
-    emit_manifest_findings = bool(cfg.get("emit_manifest_findings", True))
+    t = ctx.tools
+    cfg = ctx.settings
+    langs, by_ext = Counter(), Counter()
+    lang_bytes = Counter()
+    sizes, manifests, lockfiles, ci = [], [], [], []
+    markup = images = total_bytes = n_files = 0
+    for rel in t.iter_files():
+        n_files += 1
+        size = t.file_size(rel) or 0
+        total_bytes += size
+        sizes.append((size, str(rel)))
+        ext = rel.suffix.lower()
+        by_ext[ext] += 1
+        if ext in LANGS:
+            langs[LANGS[ext]] += 1
+            lang_bytes[LANGS[ext]] += size
+        markup += ext in MARKUP_EXT
+        images += ext in IMAGE_EXT
+        if rel.name in MANIFESTS:
+            manifests.append(str(rel))
+        if rel.name in LOCKFILES:
+            lockfiles.append(str(rel))
+        p = rel.as_posix()
+        if p.startswith(".github/workflows/") or rel.name in (".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml", ".travis.yml"):
+            ci.append(p)
 
-    lang_counts: dict[str, int] = {}
-    frameworks_set: set[str] = set()
-    manifests: list[str] = []
-    inventory_files: list[str] = []
-    findings: list[Finding] = []
-    errors: list[str] = []
-
-    total_files = 0
-    total_lines = 0
-    skipped_binary = 0
-
-    for rel_path in ctx.tools.iter_files(include=include, exclude=exclude):
-        if total_files >= max_files:
-            break
-        try:
-            rel_str = str(rel_path)
-            lines = ctx.tools.read_lines(rel_path)
-            if lines is None:
-                skipped_binary += 1
+    frameworks, deps = set(), {}
+    for m in manifests:
+        name = m.rsplit("/", 1)[-1]
+        text = t.read_text(m) or ""
+        if name == "package.json":
+            try:
+                pkg = json.loads(text)
+            except ValueError:
                 continue
+            found = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+            deps[m] = {"count": len(pkg.get("dependencies", {})), "dev_count": len(pkg.get("devDependencies", {}))}
+            for dep, fw in JS_FRAMEWORKS.items():
+                if dep in found:
+                    frameworks.add(fw)
+        elif name in ("requirements.txt", "pyproject.toml", "Pipfile"):
+            low = text.lower()
+            for fw in PY_FRAMEWORKS:
+                if fw in low:
+                    frameworks.add(fw)
+        elif name in ("pom.xml", "build.gradle", "build.gradle.kts"):
+            if "spring" in text.lower():
+                frameworks.add("spring")
+            if "com.android" in text:
+                frameworks.add("android")
+        elif name == "pubspec.yaml" and "flutter" in text.lower():
+            frameworks.add("flutter")
 
-            total_files += 1
-            total_lines += len(lines)
+    stacks = set()
+    if markup or "css" in langs or "html" in langs:
+        stacks.add("web")
+    if frameworks & {"react", "vue", "angular", "svelte", "next", "nuxt", "jquery", "bootstrap"}:
+        stacks.add("web")
+    if any(m.endswith("package.json") for m in manifests):
+        stacks.add("node")
+    if "python" in langs:
+        stacks.add("python")
+    if "java" in langs or "kotlin" in langs:
+        stacks.add("jvm")
+    if any(m.endswith("Dockerfile") or "docker-compose" in m for m in manifests):
+        stacks.add("docker")
+    if frameworks & {"react-native", "flutter", "android"} or "swift" in langs or "dart" in langs:
+        stacks.add("mobile")
+    if "terraform" in langs:
+        stacks.add("infrastructure")
 
-            if len(inventory_files) < max_inventory:
-                inventory_files.append(rel_str)
+    vendor = []
+    for d in cfg["vendor_dirs"]:
+        if t.exists(d):
+            tracked = t.git("ls-files", "--", d)
+            vendor.append({"dir": d, "tracked_by_git": None if tracked is None else bool(tracked.strip())})
 
-            name = Path(rel_str).name
-            ext = Path(rel_str).suffix.lower()
-            if name.lower() == "dockerfile":
-                ext = ".dockerfile"
-
-            lang = EXTENSION_TO_LANGUAGE.get(ext) or MANIFEST_FILENAMES.get(name)
-            if lang:
-                lang_counts[lang] = lang_counts.get(lang, 0) + 1
-
-            joined_preview = "\n".join(lines[:120])
-            if len(joined_preview.encode("utf-8", errors="ignore")) <= max_file_bytes:
-                _detect_frameworks_from_text(joined_preview, name, frameworks_set)
-
-            if name in MANIFEST_FILENAMES:
-                manifests.append(rel_str)
-                if emit_manifest_findings:
-                    safe_line = ctx.tools.redact(lines[0].strip() if lines else name)[:200]
-                    findings.append(
-                        Finding(
-                            id=make_id(ctx.name, "PROF-MANIFEST", rel_str, 1),
-                            axis=ctx.axis,
-                            rule_id="PROF-MANIFEST",
-                            title=f"Detected project manifest ({name})",
-                            severity="minor",
-                            confidence=0.95,
-                            basis="measured",
-                            file=rel_str,
-                            line_start=1,
-                            line_end=1,
-                            evidence=safe_line,
-                            explanation=f"Project manifest '{rel_str}' detected during repository profiling.",
-                            remediation="Ensure dependency lockfiles and manifest versions are kept consistent.",
-                            remediation_source="template",
-                            status="candidate",
-                            produced_by=f"{ctx.name}:tool",
-                        )
-                    )
-        except Exception as exc:  # rule 7: one bad file must not fail the skill
-            errors.append(f"{rel_path}: {type(exc).__name__}: {exc}")
-
-    sorted_languages = [
-        k for k, _ in sorted(lang_counts.items(), key=lambda kv: kv[1], reverse=True)
-    ]
-    sorted_frameworks = sorted(frameworks_set)
-    sorted_manifests = sorted(set(manifests))
-    app_type = _classify_app_type(sorted_languages, sorted_frameworks, inventory_files)
-
-    profile_payload: dict[str, Any] = {
-        "repo_name": Path(ctx.repo).name if getattr(ctx, "repo", None) else "unknown",
-        "language": sorted_languages[0] if sorted_languages else "unknown",
-        "languages": sorted_languages,
-        "language_file_counts": lang_counts,
-        "frameworks": sorted_frameworks,
-        "manifests": sorted_manifests,
-        "stack": [app_type],
-        "app_type": app_type,
-        "is_web": app_type in {"web", "mixed"},
-        "is_native": app_type in {"native", "mixed"},
-        "file_count": total_files,
-        "line_count": total_lines,
-        "files": inventory_files,
+    profile = {
+        "file_count": n_files, "total_bytes": total_bytes,
+        "languages": {k: {"files": v, "bytes": lang_bytes[k]} for k, v in langs.most_common()},
+        "extensions": dict(by_ext.most_common(15)),
+        "stacks": sorted(stacks), "frameworks": sorted(frameworks),
+        "web": "web" in stacks, "native": "mobile" in stacks,
+        "manifests": manifests, "lockfiles": lockfiles, "dependency_counts": deps, "ci": ci,
+        "markup_files": markup, "image_files": images, "has_git": t.exists(".git"),
+        "vendor_dirs_present": vendor,
+        "largest_files": [{"path": p, "bytes": s} for s, p in sorted(sizes, reverse=True)[: cfg["top_largest_files"]]],
     }
-
-    # Expose profile on ctx when supported by the runner/mock without violating rule 1
-    try:
-        setattr(ctx, "profile", profile_payload)
-    except Exception:
-        pass
-
-    # Write profile.json to skill workdir if available
-    workdir = getattr(ctx, "workdir", None)
-    if workdir is not None:
-        try:
-            Path(workdir).mkdir(parents=True, exist_ok=True)
-            (Path(workdir) / "profile.json").write_text(
-                json.dumps(profile_payload, indent=2),
-                encoding="utf-8",
-            )
-        except Exception as exc:
-            errors.append(f"workdir profile.json: {type(exc).__name__}: {exc}")
-
-    status = "failed" if errors and total_files == 0 else "ok"
-    return SkillResult(
-        findings=findings,
-        status=status,
-        notes="\n".join(errors[:20]),
-        stats={
-            "files_scanned": total_files,
-            "total_lines": total_lines,
-            "skipped_binary": skipped_binary,
-            "languages_count": len(sorted_languages),
-            "frameworks_count": len(sorted_frameworks),
-            "manifests_count": len(sorted_manifests),
-            "errors": len(errors),
-        },
-    )
+    if n_files == 0:
+        return SkillResult(status="failed", notes="No files found in the target repository (empty or wrong path?).")
+    return SkillResult(data=profile, stats={"files": n_files, "languages": len(langs), "stacks": sorted(stacks)})

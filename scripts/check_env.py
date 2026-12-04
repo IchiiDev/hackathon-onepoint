@@ -141,7 +141,7 @@ def check_models(ram_gb):
             installed_by_endpoint[ep_name] = None
             add("ollama", f"endpoint {ep_name}", "missing", REQ, f"{url} unreachable",
                 "start it with `ollama serve`, or fix the URL in settings/models.local.yaml")
-    hf_cache = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+    hf_cache = Path(os.environ.get("HF_HUB_CACHE") or (Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"))
     for alias, m in registry.items():
         if m.get("enabled") is False or m.get("backend") == "cloud":
             continue
@@ -155,11 +155,18 @@ def check_models(ram_gb):
                 continue
             have = m["id"] in names or f"{m['id']}:latest" in names
             detail = "" if needed else f"needs {m.get('min_ram_gb')} GB RAM; not required on this machine"
-            add("models", label, "ok" if have else "missing", kind, detail, f"python scripts/pull_models.py --only {alias}")
+            if not have:
+                base = m["id"].split(":")[0]
+                close = sorted(n for n in names if n.split(":")[0] == base)
+                detail += (f" Ollama at {m.get('endpoint')} has {close} but not exactly '{m['id']}'. Pull that tag, or set "
+                           f"`id:` for {alias} in settings/models.local.yaml." if close else
+                           f" Ollama at {m.get('endpoint')} lists: {sorted(names)[:10] or 'no models'}.")
+            add("models", label, "ok" if have else "missing", kind, detail.strip(), f"python scripts/pull_models.py --only {alias}")
         elif m["backend"] == "setfit":
             cached = (hf_cache / ("models--" + m["id"].replace("/", "--"))).exists()
-            add("models", label, "ok" if cached else "missing", kind, "downloaded" if cached else "",
-                "python scripts/pull_models.py --only " + alias)
+            add("models", label, "ok" if cached else "missing", kind,
+                "downloaded" if cached else f"not an Ollama model: it comes from Hugging Face and is not in the cache ({hf_cache})",
+                "python scripts/pull_models.py --only " + alias + "   (needs: pip install setfit sentence-transformers)")
 
 
 def check_keys():

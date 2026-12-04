@@ -1,102 +1,33 @@
 name: config_scan
-description: >
-  Scans Dockerfiles, permissive CORS, debug flags, over-broad CI permissions, and committed .env files.
+description: Finds risky configuration - permissive CORS, debug mode, disabled TLS verification, root containers, curl-pipe-shell, risky CI settings, wildcard IAM.
 axis: security
 kind: scanner
 enabled: true
-
-requires:
-  - repo_profiler
+requires: [repo_profiler]
 applies_when: {}
-
 model: null
-
-fan_out:
-  max_parallel: 2
-  batch_size: 1
-
+fan_out: {max_parallel: 1, batch_size: 1}
 settings:
-  include:
-    - "**/Dockerfile*"
-    - "**/.github/workflows/*.yml"
-    - "**/.github/workflows/*.yaml"
-    - "**/.env"
-    - "**/.env.*"
-    - "**/*.py"
-    - "**/*.js"
-    - "**/*.ts"
-    - "**/*.json"
-    - "**/*.yaml"
-    - "**/*.yml"
-  exclude:
-    - "**/node_modules/**"
-    - "**/.git/**"
-    - "**/.venv/**"
-    - "**/venv/**"
-    - "**/__pycache__/**"
-    - "**/dist/**"
-    - "**/build/**"
-    - "**/.env.example"
-    - "**/.env.template"
-    - "**/.env.sample"
+  exclude: ['**/package-lock.json', '**/yarn.lock', '**/*.lock', '**/*.min.js']
+  max_line_chars: 1000
   max_evidence_chars: 200
+  low_confidence_paths: ['**/tests/**', '**/test/**', '**/test_*.py', '**/*.test.*', '**/*.spec.*', '**/docs/**', '**/*.md', '**/examples/**']
+  low_confidence_factor: 0.6
+  # Each rule: files (globs), regex (searched per line), severity, confidence. Add rules here, no code change needed.
   rules:
-    - rule_id: CFG-ENV-001
-      title: Committed Environment File (.env)
-      severity: critical
-      confidence: 0.85
-      basis: measured
-      file_regex: "(?:^|/)\\.env(?:\\..+)?$"
-      regex: ".+"
-      explanation: Environment configuration file is present in the repository tree and may contain secrets or local settings.
-      remediation: Exclude sensitive .env files via .gitignore and provide a sanitized .env.example template instead.
-
-    - rule_id: CFG-DOCKER-001
-      title: Container Running Explicitly as Root
-      severity: major
-      confidence: 0.85
-      basis: measured
-      file_regex: "(?:^|/)Dockerfile"
-      regex: "^\\s*USER\\s+(?:root|0)(?:\\s|$)"
-      explanation: Dockerfile sets USER to root or UID 0, increasing container breakout impact.
-      remediation: Switch to a non-root user via a dedicated USER directive before CMD/ENTRYPOINT.
-
-    - rule_id: CFG-DOCKER-002
-      title: Unpinned Base Image Tag (:latest)
-      severity: minor
-      confidence: 0.75
-      basis: measured
-      file_regex: "(?:^|/)Dockerfile"
-      regex: "^\\s*FROM\\s+\\S+:latest(?:\\s|$)"
-      explanation: Base image uses mutable :latest tag, making builds non-reproducible.
-      remediation: Pin the base image to a specific version tag or immutable digest.
-
-    - rule_id: CFG-CORS-001
-      title: Permissive Wildcard CORS Configuration
-      severity: major
-      confidence: 0.7
-      basis: measured
-      file_regex: ".*"
-      regex: "(?i)(?:allow_origins\\s*=\\s*\\[\\s*['\"]\\*['\"]\\s*\\]|Access-Control-Allow-Origin['\"\\s:=>]+['\"]\\*['\"]|origin\\s*:\\s*['\"]\\*['\"]|cors\\(\\s*\\))"
-      explanation: Wildcard CORS origin detected; verify credentials are not allowed with an unrestricted origin.
-      remediation: Restrict allowed origins to explicit trusted domains.
-
-    - rule_id: CFG-DEBUG-001
-      title: Debug Mode Enabled in Configuration or Code
-      severity: major
-      confidence: 0.75
-      basis: measured
-      file_regex: ".*"
-      regex: "(?i)(?:\\bDEBUG\\s*=\\s*(?:True|true|1|['\"]true['\"])|FLASK_DEBUG\\s*[:=]\\s*['\"]?1['\"]?|NODE_ENV\\s*[:=]\\s*['\"]?development['\"]?)"
-      explanation: Debug or development flag is explicitly enabled; ensure production environments override it safely.
-      remediation: Disable debug mode by default and control it via environment configuration in non-production only.
-
-    - rule_id: CFG-CI-001
-      title: Over-Broad CI Workflow Permissions (write-all)
-      severity: major
-      confidence: 0.85
-      basis: measured
-      file_regex: "(?:^|/)\\.github/workflows/.*\\.ya?ml$"
-      regex: "^\\s*permissions\\s*:\\s*write-all\\b"
-      explanation: GitHub Actions workflow grants write-all permissions by default instead of least privilege.
-      remediation: Scope workflow permissions explicitly to only the required read/write permissions per job or step.
+    - {rule_id: docker-latest-tag, files: ['**/Dockerfile*', '**/*.dockerfile'], regex: '^\s*FROM\s+(?!scratch)[^\s:@]+(?::latest)?(?:\s+AS\s+\S+)?\s*$', title: Docker base image not pinned to a version, severity: minor, confidence: 0.4, explanation: An untagged or latest base image makes builds non-reproducible and can pull in unreviewed changes., remediation: Pin the base image to a specific version tag or digest.}
+    - {rule_id: docker-user-root, files: ['**/Dockerfile*', '**/*.dockerfile'], regex: '^\s*USER\s+root\s*$', title: Container runs as root, severity: major, confidence: 0.7, explanation: A compromised process in the container gets root privileges., remediation: Create an unprivileged user and switch to it with USER before the entrypoint.}
+    - {rule_id: curl-pipe-shell, files: ['**/Dockerfile*', '**/*.sh', '**/*.yml', '**/*.yaml', '**/Makefile'], regex: '(curl|wget)[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b', title: Remote script piped into a shell, severity: major, confidence: 0.8, explanation: The script is executed without being reviewed or integrity-checked., remediation: Download the script, verify its checksum or signature, then run it; or install from a package manager.}
+    - {rule_id: docker-add-url, files: ['**/Dockerfile*'], regex: '^\s*ADD\s+https?://', title: Docker ADD fetches a remote URL, severity: minor, confidence: 0.7, explanation: ADD from a URL has no integrity check and bypasses layer caching rules., remediation: Use curl or wget with a checksum verification step in a RUN instruction.}
+    - {rule_id: chmod-777, files: ['**/Dockerfile*', '**/*.sh', '**/Makefile'], regex: 'chmod\s+(-R\s+)?777\b', title: World-writable permissions, severity: major, confidence: 0.8, explanation: Any user or process on the system can modify these files., remediation: Grant the minimum permissions needed, for example 755 for directories or 644 for files.}
+    - {rule_id: cors-wildcard, files: ['**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx', '**/*.py', '**/*.java', '**/*.go', '**/*.php', '**/*.json', '**/*.yml', '**/*.yaml', '**/*.conf'], regex: '(?i)(Access-Control-Allow-Origin["'']?\s*[:,=]\s*["'']?\*|allow_origins\s*=\s*\[\s*["'']\*["'']|\borigin\s*:\s*["'']\*["'']|CORS_ORIGIN_ALLOW_ALL\s*=\s*True|\bcors\(\s*\))', title: CORS allows any origin, severity: major, confidence: 0.7, explanation: Any website can call this API from a visitor's browser., remediation: Restrict allowed origins to the list of sites that need access, and avoid combining a wildcard with credentials.}
+    - {rule_id: debug-enabled, files: ['**/*.py', '**/*.js', '**/*.ts', '**/*.json', '**/*.yml', '**/*.yaml', '**/*.env*', '**/*.cfg', '**/*.ini'], regex: '(?i)(\bDEBUG\s*=\s*True\b|app\.run\([^)]*debug\s*=\s*True|["'']?\bdebug["'']?\s*:\s*true\b)', title: Debug mode enabled, severity: major, confidence: 0.6, explanation: Debug mode can expose stack traces, secrets and interactive consoles in production., remediation: Drive debug mode from an environment variable that is off by default and never set in production.}
+    - {rule_id: tls-verify-disabled, files: ['**/*.py', '**/*.js', '**/*.jsx', '**/*.ts', '**/*.go', '**/*.java', '**/*.sh', '**/*.yml', '**/*.yaml', '**/Dockerfile*'], regex: '(verify\s*=\s*False|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["'']?0|InsecureSkipVerify\s*:\s*true|\bcurl\b[^\n]*\s(-k|--insecure)\b)', title: TLS certificate verification disabled, severity: major, confidence: 0.8, explanation: Connections can be intercepted by anyone on the network path., remediation: Remove the override and trust the proper CA bundle instead.}
+    - {rule_id: django-allowed-hosts-wildcard, files: ['**/*.py'], regex: 'ALLOWED_HOSTS\s*=\s*\[\s*["'']\*["'']\s*\]', title: Django ALLOWED_HOSTS accepts any host, severity: major, confidence: 0.8, explanation: Host header attacks become possible., remediation: List the real host names.}
+    - {rule_id: csrf-disabled, files: ['**/*.py', '**/*.js', '**/*.ts', '**/*.java', '**/*.php'], regex: '(?i)(csrf_?(protection)?\s*[=:]\s*(False|false)\b|@csrf_exempt|csrf\(\)\.disable\(\))', title: CSRF protection disabled, severity: major, confidence: 0.6, explanation: State-changing requests can be forged from another site., remediation: Keep CSRF protection on and use tokens or same-site cookies.}
+    - {rule_id: cookie-flag-disabled, files: ['**/*.py', '**/*.js', '**/*.ts', '**/*.java', '**/*.php'], regex: '(?i)\b(secure|httponly|http_only)\s*[:=]\s*(false|False)\b', title: Cookie security flag disabled, severity: minor, confidence: 0.5, explanation: Cookies may be sent over plain HTTP or read by scripts., remediation: Set Secure and HttpOnly on session cookies.}
+    - {rule_id: ci-write-all, files: ['.github/workflows/*.yml', '.github/workflows/*.yaml'], regex: 'permissions:\s*write-all', title: CI workflow grants write-all permissions, severity: major, confidence: 0.8, explanation: A compromised step can modify the repository and its settings., remediation: Declare minimal permissions per job.}
+    - {rule_id: ci-pull-request-target, files: ['.github/workflows/*.yml', '.github/workflows/*.yaml'], regex: '\bpull_request_target\b', title: CI uses pull_request_target, severity: major, confidence: 0.4, explanation: This trigger runs with repository secrets; it is dangerous if the workflow checks out or runs code from the pull request., remediation: Use pull_request unless secrets are required, and never execute untrusted PR code in this context.}
+    - {rule_id: ci-unpinned-action, files: ['.github/workflows/*.yml', '.github/workflows/*.yaml'], regex: 'uses:\s*[\w\-./]+@(main|master|latest)\b', title: CI action pinned to a moving branch, severity: minor, confidence: 0.7, explanation: The action can change under you., remediation: Pin actions to a release tag or a commit SHA.}
+    - {rule_id: iam-wildcard-action, files: ['**/*.tf', '**/*.json', '**/*.yml', '**/*.yaml'], regex: '(?i)("Action"\s*:\s*"\*"|\bactions\s*=\s*\[\s*"\*"\s*\])', title: IAM policy allows all actions, severity: major, confidence: 0.7, explanation: The identity can do anything in the account., remediation: Grant only the specific actions needed.}
+    - {rule_id: public-bucket-acl, files: ['**/*.tf', '**/*.json', '**/*.yml', '**/*.yaml'], regex: '(?i)\bacl\s*=\s*"public-read(-write)?"', title: Storage bucket is publicly accessible, severity: major, confidence: 0.8, explanation: Anyone on the internet can read the bucket., remediation: Make the bucket private and expose content through a CDN or signed URLs.}

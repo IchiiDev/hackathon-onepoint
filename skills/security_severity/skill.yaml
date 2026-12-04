@@ -1,0 +1,14 @@
+name: security_severity
+description: Normalises security severity from evidence - lowers findings located in tests, docs and examples, and unverified low-confidence candidates. Rule-based, no model.
+axis: security
+kind: severity
+enabled: true
+# Skills that are not implemented or disabled are dropped automatically, so list everything this axis can produce.
+requires: [secret_triage, sast_triage, config_scan, dependency_vuln_scan]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  severity_by_rule: {}                     # e.g. {docker-latest-tag: minor}: forces a severity for a rule id
+  downgrade_paths: ['**/tests/**', '**/test/**', '**/test_*.py', '**/*.test.*', '**/*.spec.*', '**/docs/**', '**/*.md', '**/*.example', '**/*.sample', '**/fixtures/**', '**/examples/**']
+  downgrade_unverified_below_confidence: 0.5   # candidates (not reviewed by triage) under this confidence drop one level

@@ -28,15 +28,22 @@ The ctx object (provided by core/runner.py):
     ctx.requires                      list of required skill names
     ctx.settings                      skill.yaml defaults merged with pipeline.yaml overrides
     ctx.workdir                       Path for this skill's private scratch files
-    ctx.findings_from(skill_name)     list[Finding] produced by a required skill
+    ctx.findings_from(skill_name)     list[Finding] as they stand AFTER that required skill: its own output merged
+                                      over everything it required (by id, later wins). Raises if not in `requires`.
+    ctx.data_from(skill_name)         the non-finding `data` dict returned by a required skill
     ctx.tools.iter_files(include, exclude)   yields repo-relative Paths
     ctx.tools.read_lines(path)        list[str], or None if the file is binary or unreadable
+    ctx.tools.match_any(path, globs)  True if the path matches any glob (** crosses directories)
+    ctx.tools.git(*args)              read-only git query (stdout) or None; ctx.tools.run(cmd) runs an external scanner
     ctx.tools.read_context(path, line, radius)   code around a line, redacted
     ctx.tools.redact(text)            masks anything that looks like a secret
-    ctx.llm(prompt, *, system=None, schema=None, tier=None)
+    ctx.llm(prompt, *, system=None, schema=None, tier=None, text=None)
                                       -> object with .text, .data (validated `schema` instance
                                       when schema is given), .model (name actually used).
                                       Model choice, fallbacks and logging are handled for you.
+                                      `text` = raw snippet for a pinned classifier (it ignores the prompt).
+                                      Raises NoModelAvailable / AllModelsFailed: catch per item (rule 7).
+    SkillResult.data                  free-form dict for non-finding output (the profiler's profile)
     ctx.render_prompt(name, **vars)   renders a Jinja2 file from this skill's folder
     ctx.map(fn, items)                applies fn to items honouring fan_out.max_parallel;
                                       returns results in the same order

@@ -2,15 +2,12 @@
 
 How to set up a machine, configure the settings, launch the pipeline and read the results.
 
-**Status of this document.** Sections 1 to 5 describe things that exist today and have been tested against mocks
-(not yet against real Ollama or real scanners). Sections 6 to 9 describe the **planned interface** of the runner,
-which is not written yet: the command name and flags may change when `core/` is implemented. Every command in
-sections 6 to 9 is marked `[planned]`. No skills are implemented yet, only the template.
+**Status.** The runner and 5 of the 20 MVP skills are implemented and tested against a mocked model server. Nothing has been run yet against real Ollama, real cloud keys or the external scanners (Semgrep, OSV-Scanner, Gitleaks). Run `python scripts/check_env.py` and the benchmark on your machines first.
 
 ## 1. Prerequisites
 
 | Need | Notes |
-|-|-|
+|---|---|
 | Python 3.11+, git, Node.js LTS | core runtime |
 | Ollama | local models; https://ollama.com/download |
 | ripgrep | fast search used by the repo tools |
@@ -84,7 +81,7 @@ listen on `http://localhost:11434`.
 ### 5.2 The settings files
 
 | File | Committed | Purpose |
-|-|-|-|
+|---|---|---|
 | `settings/pipeline.yaml` | yes | what runs, run mode, scan limits, privacy, report options, skill catalog |
 | `settings/models.yaml` | yes | model registry, tiers, failover |
 | `settings/pipeline.local.yaml` | no | this machine's overrides of the pipeline settings |
@@ -168,49 +165,75 @@ skills:
 
 Report options live under `report:` in `pipeline.yaml`: `min_severity`, `include_statuses`, `dismissed_appendix`
 (`false` keeps dismissed findings in the trace only), `show_confidence`, `show_model_attribution`, `show_skipped_skills`,
-`language`. The default report language is English; whether to use French is an open decision.
 
-## 6. Launch the pipeline `[planned]`
+## 6. Launch the pipeline
 
 ```bash
-python -m core run                                      # [planned] run with the current settings
-python -m core run --set run.mode=local_only            # [planned] override one value
-python -m core run --only secrets_scan,secret_triage    # [planned] run selected skills and what they require
-python -m core plan                                     # [planned] print the execution order, run nothing
+python -m core plan                                   # execution order and which skills will run; runs nothing
+python -m core plan --check-models                    # also probes Ollama and keys: which skills would be skipped for lack of a model
+python -m core run                                    # run with the current settings
+python -m core run --set run.mode=local_only          # override any pipeline.yaml value (YAML syntax for the value)
+python -m core run --only secrets_scan                # run selected skills plus what they require
+python -m core skills                                 # list the catalog: enabled, disabled, not implemented
+python -m core report --run-id <id>                   # rebuild the report of an existing run
 ```
 
-Before launching, run `check_env.py`, `validate_settings.py`, and a quick dry run of `plan` to see the order.
+`python -m core run` prints one line per skill as it finishes, then the report location. The exit code is 1 if a skill failed.
+Before launching: `check_env.py`, `validate_settings.py`, and `plan --check-models`.
 
-A run creates `runs/<run_id>/` containing:
+What a run does:
+
+1. Plans the order from `requires`. Skills with all their requirements unavailable are skipped; skills with only some
+   unavailable run with the rest. Catalog entries without a folder are reported as `not_implemented`.
+2. Checks Ollama and API keys once at startup (`models_unavailable` in the manifest).
+3. Runs independent skills in parallel (`run.max_parallel_skills`), each reading and writing JSON in the run directory.
+4. Writes `runs/<run_id>/findings.json`, then the report into `runs/<run_id>/report/` and `results/`.
+
+With a git repository, only files tracked by git are scanned (`scan.tracked_only`), which is what a fresh clone contains.
+
+The run directory:
 
 ```
-manifest.json          settings snapshot, status per skill (ok, skipped, failed), timings, models used
+manifest.json          settings snapshot, status per skill (ok, skipped, failed, not_implemented), timings, models and token usage
 profile.json           output of repo_profiler
-artifacts/<skill>/     findings.json per skill
-llm_log.jsonl          every model call: model, tokens, fallback taken
+artifacts/<skill>/result.json   each skill's output
+findings.json          all findings, including dismissed ones
+llm_log.jsonl          every model call: skill, model alias, tokens, failures, replies
+trace.log              messages written by skills through ctx.log
 report/                the generated report
 ```
 
-## 7. Resume, and switching to local models `[planned]`
+## 7. Resume, rerun, and switching to local models
 
-A skill counts as done when the manifest says `ok`, so an interrupted run resumes without redoing it.
+A skill counts as done when the manifest says `ok`. Launch again with the same run id and finished skills are reused with no
+model calls; skills that were skipped or failed are retried.
+
+```bash
+python -m core run --run-id 20261204-101500                      # resume
+python -m core run --run-id 20261204-101500 --rerun secret_triage  # redo it and everything downstream of it
+```
 
 When cloud tokens run out mid-run:
 
-1. Set `run.mode: local_only` in `pipeline.local.yaml`.
-2. Set `run.run_id` to the interrupted run's id.
-3. Optionally list skills whose cloud answers you want redone locally or vice versa under `run.rerun`.
-4. Launch again. The report shows which model produced each verdict, so a degraded run is visible.
+1. `python -m core run --run-id <id> --set run.mode=local_only --rerun <skills whose cloud answers you want redone>`
+2. Skills that needed only cloud tiers are skipped with the reason; tiers with local fallbacks continue on local models.
 
-## 8. Results `[planned]`
+Failover also happens inside a run: a rate limit or exhausted quota moves the call to the next model in the tier and
+pauses that provider for `failover.provider_cooldown_s`. The report's coverage section shows which models were used and
+which were unavailable, and every finding records the models that touched it.
 
-The runner writes the report and `findings.json` under `results/`. Commit them to the same GitHub repository as the
-pipeline code, as the hackathon requires. Every finding shows its axis, severity (critical, major, minor), file and
-line where known, evidence (redacted), a confidence, whether it is measured or estimated, whether it was verified by
-triage, and a suggested fix. Findings no triage skill reviewed are marked unverified.
+## 8. Results
 
-Before committing, check that the report contains no secrets and read the coverage section, which lists skills that were
-skipped or failed.
+The report and `findings.json` are written to `results/`. Commit them to the same GitHub repository as the pipeline code,
+as the hackathon requires. Each finding shows its axis, severity (critical, major, minor), file and line where known,
+redacted evidence, confidence, measured or estimated, whether triage verified it, and a suggested fix. Findings no triage
+skill reviewed are marked *unverified*. An axis whose skills did not complete says *Not assessed* rather than "No finding".
+
+`results/findings.json` holds what the report shows. Dismissed findings stay only in `runs/<id>/findings.json`, unless
+`report.dismissed_appendix` is true.
+
+Before committing, read the coverage section (skipped and failed skills) and skim the report for anything sensitive.
+The tests assert that fixture secrets never appear in reports, logs or manifests, but they cannot know your target.
 
 ## 9. Add a skill
 
@@ -225,7 +248,7 @@ Edit `skill.yaml`, `run.py` and `prompt.md`, add `my_skill` to `settings/pipelin
 ## 10. Troubleshooting
 
 | Symptom | Likely cause and fix |
-|-|-|
+|---|---|
 | `check_env.py` says Ollama unreachable | start `ollama serve`, or fix `OLLAMA_HOST` or the endpoint URL in `models.local.yaml` |
 | A local model is extremely slow | it does not fit in RAM and is swapping; use a smaller model or the other laptop's endpoint |
 | Triage answers are invalid JSON | confirm schema-constrained output works for that model in the benchmark; try another model for `small-fast` |

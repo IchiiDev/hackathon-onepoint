@@ -35,7 +35,7 @@ models:
   local-small:
     backend: ollama
     endpoint: ollama_local
-    id: "qwen3:4b"
+    id: "qwen3.5:4b"
     min_ram_gb: 8
     approx_gb: 2.5
     params: {temperature: 0.6, num_ctx: 4096, think: false}   # Qwen3 repeats itself at low temperature
@@ -43,7 +43,7 @@ models:
   local-mid-8b:
     backend: ollama
     endpoint: ollama_local
-    id: "qwen3:8b"
+    id: "qwen3.5:9b"
     min_ram_gb: 12
     approx_gb: 5.2
     params: {temperature: 0.6, num_ctx: 4096, think: false}

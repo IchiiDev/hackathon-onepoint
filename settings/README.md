@@ -1,7 +1,7 @@
 # Settings
 
 | File | Committed | Purpose |
-|-|-|-|
+|---|---|---|
 | `pipeline.yaml` | yes | What runs and how: target repo, run mode, axes, scan limits, privacy, report options, the skill catalog with its overrides. |
 | `models.yaml` | yes | Which models exist, where they run, and which one a tier resolves to, with failover rules. |
 | `models.local.example.yaml` | yes | Template for per-machine overrides. |
@@ -16,7 +16,7 @@ Models: `models.yaml`, then `models.local.yaml`. Dicts merge key by key; lists a
 ## Common changes
 
 | I want to... | Change |
-|-|-|
+|---|---|
 | Continue after online tokens ran out | `run.mode: local_only`, `run.run_id: <same id>`, `run.rerun: [<weak skills>]` |
 | Turn a stretch skill on | `skills.<name>.enabled: true` |
 | Use another model for one skill | `skills.<name>.model: {pin: [alias], fallback_tier: ...}` |

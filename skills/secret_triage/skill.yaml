@@ -1,0 +1,19 @@
+name: secret_triage
+description: Decides, one candidate at a time, whether a flagged secret is real or a placeholder, test fixture or documented example.
+axis: security
+kind: triage
+enabled: true
+requires: [secrets_scan]
+applies_when: {}
+model:
+  pin: [code-risk-classifier]       # tiny specialist first (experimental, see models.yaml)
+  fallback_tier: small-fast         # then any small model; without this the skill would be skipped when the classifier is missing
+fan_out: {max_parallel: 2, batch_size: 1}
+settings:
+  context_lines: 6
+  # Escalation: re-ask a stronger tier. This is a PROPOSED DEFAULT for the open question
+  # "may a small model dismiss a serious finding on its own?" - here it may not (see AGENTS.md).
+  escalation_tier: strong-reasoning
+  escalate_below_confidence: 0.7
+  confirm_dismissal_severities: [critical, major]
+  extra_guidance: ""
