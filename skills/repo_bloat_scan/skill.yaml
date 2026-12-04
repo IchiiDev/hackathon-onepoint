@@ -1,0 +1,14 @@
+name: repo_bloat_scan
+description: Detect tracked generated output, large files and lockfiles, duplicate content, and potentially heavy Docker bases.
+axis: green_it
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  thresholds_bytes: {minor: 1000000, major: 5000000, critical: 25000000}
+  duplicate_min_bytes: 1000000
+  generated_dirs: [node_modules, dist, build, .next, target, __pycache__, vendor]
+  generated_suffixes: [.log, .pyc, .class]
