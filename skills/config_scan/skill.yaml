@@ -1,0 +1,102 @@
+name: config_scan
+description: >
+  Scans Dockerfiles, permissive CORS, debug flags, over-broad CI permissions, and committed .env files.
+axis: security
+kind: scanner
+enabled: true
+
+requires:
+  - repo_profiler
+applies_when: {}
+
+model: null
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  include:
+    - "**/Dockerfile*"
+    - "**/.github/workflows/*.yml"
+    - "**/.github/workflows/*.yaml"
+    - "**/.env"
+    - "**/.env.*"
+    - "**/*.py"
+    - "**/*.js"
+    - "**/*.ts"
+    - "**/*.json"
+    - "**/*.yaml"
+    - "**/*.yml"
+  exclude:
+    - "**/node_modules/**"
+    - "**/.git/**"
+    - "**/.venv/**"
+    - "**/venv/**"
+    - "**/__pycache__/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/.env.example"
+    - "**/.env.template"
+    - "**/.env.sample"
+  max_evidence_chars: 200
+  rules:
+    - rule_id: CFG-ENV-001
+      title: Committed Environment File (.env)
+      severity: critical
+      confidence: 0.85
+      basis: measured
+      file_regex: "(?:^|/)\\.env(?:\\..+)?$"
+      regex: ".+"
+      explanation: Environment configuration file is present in the repository tree and may contain secrets or local settings.
+      remediation: Exclude sensitive .env files via .gitignore and provide a sanitized .env.example template instead.
+
+    - rule_id: CFG-DOCKER-001
+      title: Container Running Explicitly as Root
+      severity: major
+      confidence: 0.85
+      basis: measured
+      file_regex: "(?:^|/)Dockerfile"
+      regex: "^\\s*USER\\s+(?:root|0)(?:\\s|$)"
+      explanation: Dockerfile sets USER to root or UID 0, increasing container breakout impact.
+      remediation: Switch to a non-root user via a dedicated USER directive before CMD/ENTRYPOINT.
+
+    - rule_id: CFG-DOCKER-002
+      title: Unpinned Base Image Tag (:latest)
+      severity: minor
+      confidence: 0.75
+      basis: measured
+      file_regex: "(?:^|/)Dockerfile"
+      regex: "^\\s*FROM\\s+\\S+:latest(?:\\s|$)"
+      explanation: Base image uses mutable :latest tag, making builds non-reproducible.
+      remediation: Pin the base image to a specific version tag or immutable digest.
+
+    - rule_id: CFG-CORS-001
+      title: Permissive Wildcard CORS Configuration
+      severity: major
+      confidence: 0.7
+      basis: measured
+      file_regex: ".*"
+      regex: "(?i)(?:allow_origins\\s*=\\s*\\[\\s*['\"]\\*['\"]\\s*\\]|Access-Control-Allow-Origin['\"\\s:=>]+['\"]\\*['\"]|origin\\s*:\\s*['\"]\\*['\"]|cors\\(\\s*\\))"
+      explanation: Wildcard CORS origin detected; verify credentials are not allowed with an unrestricted origin.
+      remediation: Restrict allowed origins to explicit trusted domains.
+
+    - rule_id: CFG-DEBUG-001
+      title: Debug Mode Enabled in Configuration or Code
+      severity: major
+      confidence: 0.75
+      basis: measured
+      file_regex: ".*"
+      regex: "(?i)(?:\\bDEBUG\\s*=\\s*(?:True|true|1|['\"]true['\"])|FLASK_DEBUG\\s*[:=]\\s*['\"]?1['\"]?|NODE_ENV\\s*[:=]\\s*['\"]?development['\"]?)"
+      explanation: Debug or development flag is explicitly enabled; ensure production environments override it safely.
+      remediation: Disable debug mode by default and control it via environment configuration in non-production only.
+
+    - rule_id: CFG-CI-001
+      title: Over-Broad CI Workflow Permissions (write-all)
+      severity: major
+      confidence: 0.85
+      basis: measured
+      file_regex: "(?:^|/)\\.github/workflows/.*\\.ya?ml$"
+      regex: "^\\s*permissions\\s*:\\s*write-all\\b"
+      explanation: GitHub Actions workflow grants write-all permissions by default instead of least privilege.
+      remediation: Scope workflow permissions explicitly to only the required read/write permissions per job or step.
