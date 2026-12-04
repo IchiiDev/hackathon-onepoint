@@ -1,0 +1,23 @@
+name: secrets_triage
+description: >
+  Triage candidate secret findings with a fast LLM to separate real leaks from placeholders, examples, and tests.
+axis: security
+kind: triage
+enabled: true
+
+requires:
+  - secrets_scan
+applies_when: {}
+
+model:
+  tier: small-fast
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  context_lines: 6
+  escalation_tier: null
+  escalate_below_confidence: 0.7
+  extra_guidance: ""

@@ -1,0 +1,88 @@
+name: secrets_scan
+description: >
+  Scanner for hardcoded credentials, API tokens, and private keys in the codebase.
+axis: security
+kind: scanner
+enabled: true
+
+requires: []
+applies_when: {}
+
+model: null
+
+fan_out:
+  max_parallel: 2
+  batch_size: 1
+
+settings:
+  include:
+    - "**/*.py"
+    - "**/*.js"
+    - "**/*.jsx"
+    - "**/*.ts"
+    - "**/*.tsx"
+    - "**/*.json"
+    - "**/*.yaml"
+    - "**/*.yml"
+    - "**/*.env*"
+    - "**/*.sh"
+    - "**/*.go"
+    - "**/*.java"
+    - "**/*.rb"
+    - "**/*.php"
+  exclude:
+    - "**/node_modules/**"
+    - "**/.git/**"
+    - "**/.venv/**"
+    - "**/venv/**"
+    - "**/__pycache__/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/vendor/**"
+    - "**/*.lock"
+  max_evidence_chars: 200
+  rules:
+    - rule_id: SEC-001
+      regex: "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"
+      title: Hardcoded AWS Access Key ID
+      severity: critical
+      confidence: 0.85
+      basis: measured
+      explanation: Potential AWS access key identifier found in repository files.
+      remediation: Revoke the key and load credentials from environment variables or a secrets manager.
+
+    - rule_id: SEC-002
+      regex: "-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
+      title: Private Key Block in Repository
+      severity: critical
+      confidence: 0.9
+      basis: measured
+      explanation: Private key header detected in source or configuration text.
+      remediation: Remove private key material from the repository and git history, then rotate the key.
+
+    - rule_id: SEC-003
+      regex: "\\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|sk_live_[0-9a-zA-Z]{24,}|xox[baprs]-[0-9A-Za-z-]{10,})\\b"
+      title: Hardcoded Service or API Token
+      severity: critical
+      confidence: 0.8
+      basis: measured
+      explanation: Known provider token format matched in code or config.
+      remediation: Rotate the exposed token and inject it at runtime via environment variables.
+
+    - rule_id: SEC-004
+      regex: "\\b(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|redis|amqp)://[^/\\s:@]+:[^/\\s@]+@[^/\\s:]+"
+      title: Credentials Embedded in Connection URI
+      severity: major
+      confidence: 0.75
+      basis: measured
+      explanation: Connection string includes an inline username and password.
+      remediation: Pass credentials via environment variables or secret references instead of hardcoding in URIs.
+
+    - rule_id: SEC-005
+      regex: "(?i)\\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\\b\\s*[:=]\\s*['\"][^'\"\\s]{12,}['\"]"
+      title: Potential Hardcoded Secret Assignment
+      severity: major
+      confidence: 0.55
+      basis: estimated
+      explanation: Literal credential-like assignment detected; requires triage to rule out placeholders or tests.
+      remediation: Move secret values out of source files into environment configuration or a vault.
