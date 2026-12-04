@@ -1,0 +1,13 @@
+name: third_party_scan
+description: Inventory external scripts, fonts, trackers, and CDN resources referenced by source files.
+axis: green_it
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.html", "**/*.htm", "**/*.css", "**/*.scss", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.json", "**/*.yaml", "**/*.yml"]
+  exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**", "**/*.lock"]
+  max_evidence_chars: 200
