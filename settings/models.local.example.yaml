@@ -1,0 +1,22 @@
+# settings/models.local.example.yaml
+# Copy to settings/models.local.yaml (gitignored) and edit. It is merged over models.yaml on THIS machine only.
+# Dicts merge key by key; lists are replaced as a whole.
+
+# Example for the 16 GB laptop: use the 24 GB laptop as an inference server on the LAN.
+#   On the 24 GB laptop, expose Ollama on the network (OLLAMA_HOST=0.0.0.0:11434 before `ollama serve`)
+#   and allow the port through its firewall.
+endpoints:
+  ollama_lan:
+    type: ollama
+    url: "http://192.168.1.20:11434"     # replace with the 24 GB laptop's address
+
+models:
+  local-mid-oss:
+    endpoint: ollama_lan                 # run this model on the big machine, call it from here
+  # local-mid-8b:
+  #   enabled: false                     # example: switch a model off on this machine
+
+# Example: leave a cloud model out on this machine.
+# providers:
+#   xai:
+#     enabled: false
