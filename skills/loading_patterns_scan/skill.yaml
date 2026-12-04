@@ -1,0 +1,12 @@
+name: loading_patterns_scan
+description: Detect eager media, blocking scripts, autoplay video, and explicitly disabled cache or compression settings.
+axis: green_it
+kind: scanner
+enabled: false
+requires: [repo_profiler]
+applies_when: {stack: [web, mixed]}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*.html", "**/*.htm", "**/*.jsx", "**/*.tsx", "**/*.vue", "**/*.svelte", "**/*.conf", "**/nginx.conf"]
+  exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**"]

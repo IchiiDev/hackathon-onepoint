@@ -1,0 +1,20 @@
+name: unused_deps_scan
+description: Find declared JavaScript and Python dependencies with no matching imports in their project scope.
+axis: green_it
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*"]
+  exclude: ["**/.git/**", "**/node_modules/**", "**/.venv/**", "**/venv/**", "**/dist/**", "**/build/**"]
+  import_name_overrides:
+    PyYAML: [yaml]
+    Pillow: [PIL]
+    beautifulsoup4: [bs4]
+    python-dotenv: [dotenv]
+    scikit-learn: [sklearn]
+    opencv-python: [cv2]
+  max_file_bytes: 1000000

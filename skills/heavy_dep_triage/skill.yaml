@@ -1,0 +1,10 @@
+name: heavy_dep_triage
+description: Judge whether a flagged dependency is genuinely unused or worth replacing.
+axis: green_it
+kind: triage
+enabled: true
+requires: [heavy_deps_scan, unused_deps_scan]
+applies_when: {}
+model: {tier: small-fast}
+fan_out: {max_parallel: 2, batch_size: 1}
+settings: {context_lines: 8, escalation_tier: null, escalate_below_confidence: 0.65}
