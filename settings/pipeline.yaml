@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------- target
 target:
   #path: ./target_repo          # local clone of the repository to audit. Treated as READ-ONLY.
-  url: https://github.com/RoxaneGall/audit-05-piscine   # if set and `path` does not exist, the runner clones it
+  url: https://github.com/RoxaneGall/audit-finale   # if set and `path` does not exist, the runner clones it
   ref: null                    # branch, tag or commit; null = whatever is checked out
 
 # ----------------------------------------------------------------------------- run

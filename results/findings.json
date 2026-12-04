@@ -1,6 +1,45 @@
 {
-  "run_id": "20261204-153027",
+  "run_id": "20261204-155547",
   "target": "/home/krt/dev/hackathon-onepoint/target_repo",
-  "generated": "2026-12-04T15:32:11",
-  "findings": []
+  "generated": "2026-12-04T15:58:43",
+  "findings": [
+    {
+      "id": "8d43ea351fa4",
+      "axis": "accessibility",
+      "rule_id": "A11Y-IMG-ALT-MISSING",
+      "title": "Image has no alt attribute",
+      "severity": "major",
+      "confidence": 0.95,
+      "basis": "measured",
+      "file": "public/index.html",
+      "line_start": 68,
+      "line_end": 68,
+      "evidence": "<img src=\"img/plan.svg\" width=\"480\" height=\"300\">",
+      "explanation": "Images without an alt attribute may be announced as filenames or URLs.\nAccessibility triage: The HTML element <img src=\"img/plan.svg\" width=\"480\" height=\"300\"> explicitly lacks the required 'alt' attribute, and the surrounding context confirms this is a decorative or informational image (a map) rather than purely decorative, as it provides address details but no alternative text description.\nAccessibility impact: The image contains no alt attribute, preventing screen readers from describing the map to visually impaired users who rely on it for navigation information. While the task is not blocked entirely (the text address and bus details are present), the absence of accessible imagery significantly hinders independent use of the content.",
+      "remediation": "Add meaningful alternative text, or alt=\"\" for a decorative image.",
+      "remediation_source": "template",
+      "status": "confirmed",
+      "produced_by": "markup_a11y_scan:tool > a11y_triage:local-small(qwen3.5:4b) > a11y_severity:local-small(qwen3.5:4b)",
+      "metrics": {}
+    },
+    {
+      "id": "a528eb17780a",
+      "axis": "green_it",
+      "rule_id": "GREEN-THIRD-PARTY",
+      "title": "External external resource reference",
+      "severity": "minor",
+      "confidence": 0.6,
+      "basis": "measured",
+      "file": "public/index.html",
+      "line_start": 70,
+      "line_end": 70,
+      "evidence": "<a href=\"https://www.transports.example/lignes/21\" rel=\"noopener noreferrer\" target=\"_blank\">",
+      "explanation": "Source references www.transports.example; transfer volume and runtime requests were not measured.",
+      "remediation": "Review necessity, caching, and self-hosting options where license and maintenance allow.",
+      "remediation_source": "template",
+      "status": "candidate",
+      "produced_by": "third_party_scan:tool",
+      "metrics": {}
+    }
+  ]
 }

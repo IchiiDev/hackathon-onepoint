@@ -5,7 +5,7 @@ kind: scanner
 enabled: false
 requires: [repo_profiler]
 applies_when: {}
-model: null
+model: {tier: small-fast}
 fan_out: {max_parallel: 1, batch_size: 1}
 settings:
   include: ["**/*.html", "**/*.htm", "**/*.jsx", "**/*.tsx", "**/*.vue"]

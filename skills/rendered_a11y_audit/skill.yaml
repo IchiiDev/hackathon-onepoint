@@ -6,7 +6,7 @@ enabled: false
 requires: [repo_profiler]
 applies_when:
   stack: [web, mixed]
-model: null
+model: {tier: small-fast}
 fan_out: {max_parallel: 1, batch_size: 1}
 settings:
   max_findings: 200

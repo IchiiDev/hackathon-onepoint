@@ -6,7 +6,7 @@ enabled: true
 # Skills that are not implemented or disabled are dropped automatically, so list everything this axis can produce.
 requires: [secret_triage, sast_triage, config_scan, dependency_vuln_scan]
 applies_when: {}
-model: null
+model: {tier: small-fast}
 fan_out: {max_parallel: 1, batch_size: 1}
 settings:
   severity_by_rule: {}                     # e.g. {docker-latest-tag: minor}: forces a severity for a rule id
