@@ -1,0 +1,60 @@
+# skills/<name>/skill.yaml
+#
+# HOW TO USE THIS TEMPLATE
+#   1. Copy the whole _template folder to skills/<your_skill_name>/
+#   2. Edit this file first, then run.py (and prompt.md if the skill uses an LLM)
+#   3. Set `enabled: true`
+# Folders whose name starts with "_" are ignored by the skill registry.
+
+name: example_skill              # unique, lowercase snake_case, MUST equal the folder name
+description: >                   # one line: what this skill checks or decides (shown in the trace)
+  Example scanner that flags TODO/FIXME markers using rules defined below.
+axis: general_practices          # security | green_it | accessibility | general_practices
+kind: scanner                    # scanner | triage | discovery | severity | fix
+enabled: false                   # the template ships disabled so it can never run by accident
+
+# Skills whose artifacts this skill reads. This is the dependency graph: the runner
+# derives execution order from it and runs independent skills in parallel.
+requires: []                     # e.g. [secrets_scan]  (scanners usually require repo_profiler)
+
+# Conditions on profile.json. The skill is skipped (and recorded as skipped) when they fail.
+applies_when: {}                 # e.g. {stack: [web]} or {language: [python]}; {} = always applies
+
+# ----------------------------------------------------------------------------- model
+# Scanners use no LLM. For triage / discovery / severity / fix skills, replace `null` with ONE of:
+#
+#   model:
+#     tier: small-fast                       # generic: resolved through settings/models.yaml
+#
+#   model:
+#     pin: [hf:org/specialist-model]         # specific model(s), tried in order (registered in models.yaml)
+#     fallback_tier: small-fast              # optional: used if every pinned model is unavailable
+#                                            # without it, an unavailable pinned model => skill is SKIPPED
+model: null
+
+# Parallelism for per-finding / per-file work, used by ctx.map(). Ignored by scanners that loop themselves.
+fan_out:
+  max_parallel: 2                # keep low for local models on weak laptops; raise for cloud tiers
+  batch_size: 1                  # items per LLM call
+
+# ----------------------------------------------------------------------------- settings
+# Defaults for this skill. Override any key in settings/pipeline.yaml under skills.<name>.settings
+settings:
+  include: ["**/*.py", "**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.html", "**/*.css"]
+  exclude: ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/vendor/**"]
+  max_evidence_chars: 200
+  rules:                         # data-driven rules: add or tune them without touching run.py
+    - rule_id: todo-marker
+      regex: "\\b(TODO|FIXME|HACK)\\b"
+      title: Unresolved TODO/FIXME marker
+      severity: minor            # critical | major | minor
+      confidence: 0.6
+      basis: measured            # measured | estimated
+      explanation: A work-in-progress marker is left in the code.
+      remediation: Resolve the item or track it in the issue tracker, then remove the marker.
+
+  # --- settings used by the per-finding (triage / severity / fix) example in run.py ---
+  # context_lines: 8                      # lines of code shown to the model around the finding
+  # escalation_tier: null                 # e.g. strong-reasoning; null disables escalation
+  # escalate_below_confidence: 0.7        # re-ask the escalation tier when the verdict is unsure
+  # extra_guidance: ""                    # free text appended to the prompt (project-specific hints)
