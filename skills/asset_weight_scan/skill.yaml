@@ -1,0 +1,16 @@
+name: asset_weight_scan
+description: Measure repository asset sizes and image dimensions, and identify large tracked assets and legacy image formats.
+axis: green_it
+kind: scanner
+enabled: true
+requires: [repo_profiler]
+applies_when: {}
+model: null
+fan_out: {max_parallel: 1, batch_size: 1}
+settings:
+  include: ["**/*"]
+  exclude: ["**/.git/**"]
+  thresholds_bytes: {minor: 300000, major: 1000000, critical: 5000000}
+  oversized_dimension_px: 4096
+  legacy_format_min_bytes: 300000
+  max_header_bytes: 262144
